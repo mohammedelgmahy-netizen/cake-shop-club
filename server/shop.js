@@ -8,6 +8,8 @@
  * الرد بنفس شكل باقي النظام: { result: { ok, data } } أو { result: { ok: false, error } }
  */
 
+import { returnsAdmin, RETURN_ACTIONS } from './returns.js';
+
 const T = (s) => String(s === undefined || s === null ? '' : s).trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IMG_URL = /^https:\/\/[^\s"'<>]+$/;
@@ -610,6 +612,11 @@ export async function handleShop(body, ctx) {
     if (OWNER_DATA_ACTIONS.indexOf(action) >= 0) {
       if (user.role !== 'owner') return bad('تصدير البيانات والنسخ الاحتياطي لصاحب المحل بس');
       return ok(await ownerData(sql, user, action, p));
+    }
+    // المرتجعات وخصم النقاط: الكاشير يسجل مسودة، والاعتماد (اللي بيخصم النقاط) لصلاحية «إلغاء الفواتير» أو صاحب المحل
+    if (RETURN_ACTIONS.indexOf(action) >= 0) {
+      if (user.role !== 'owner' && !['sales', 'void', 'settings'].some((x) => perms.indexOf(x) >= 0)) return bad('ليس لديك صلاحية: المرتجعات');
+      return ok(await returnsAdmin(ctx, user, action, p));
     }
     if (TABLE_OWNER_ACTIONS.indexOf(action) >= 0) {
       if (perms.indexOf('settings') < 0) return bad('ليس لديك صلاحية: إدارة الترابيزات');
@@ -1490,7 +1497,7 @@ const WIPE_SETS = {
     'delete from cakeshop.mc_shop_orders', 'delete from cakeshop.mc_shop_table_help', 'delete from cakeshop.mc_shop_table_sessions',
     'delete from cakeshop.mc_shop_notifications', 'update cakeshop.mc_shop_stock set reserved = 0, updated_at = now() where reserved <> 0'] },
   sales: { label: 'المبيعات والفواتير', sql: [
-    'delete from cakeshop.mc_transactions', 'delete from cakeshop.mc_redemptions',
+    'delete from cakeshop.mc_transactions', 'delete from cakeshop.mc_redemptions', 'delete from cakeshop.mc_shop_returns',
     'update cakeshop.mc_customers set total_spent = 0, purchases_count = 0, last_purchase_at = null'] },
   points: { label: 'نقاط العملاء', sql: [
     'delete from cakeshop.mc_pointsledger', "update cakeshop.mc_customers set points_balance = 0, lifetime_points = 0, tier = coalesce((select tier_id from cakeshop.mc_tiers where active is not false order by min_lifetime_points limit 1), '')"] },

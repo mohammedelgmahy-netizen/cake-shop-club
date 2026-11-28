@@ -560,7 +560,7 @@
       (o.stock_state && o.stock_state !== 'none' ? '<div class="so-det">' + r('📦 المخزون', { reserved: 'الكمية محجوزة للطلب', released: 'الحجز اتفك ورجع للمتاح', deducted: 'اتخصم نهائي من المخزون' }[o.stock_state] || '') + '</div>' : '') +
       // فاتورة المبيعات للطلب بتتعمل تلقائياً لما الطلب يبقى «تم إتمام الطلب» (رقمها ON-<رقم الطلب>) ومعاها نقاط العميل
       '<h3 style="margin:16px 0 4px">🧾 فاتورة الطلب ونقاط العميل</h3>' + (o.invoice_no
-        ? '<div class="so-det">' + r('رقم الفاتورة', '<b>' + esc(o.invoice_no) + '</b> ✓') + r('النقاط اللي اتضافت للعميل', '<b>' + (o.points_awarded || 0) + '</b> نقطة') + (o.invoice_at ? r('وقت الفاتورة', esc(odt(o.invoice_at))) : '') + '</div>'
+        ? '<div class="so-det">' + r('رقم الفاتورة', '<b>' + esc(o.invoice_no) + '</b> ✓') + r('النقاط اللي اتضافت للعميل', '<b>' + (o.points_awarded || 0) + '</b> نقطة') + (o.invoice_at ? r('وقت الفاتورة', esc(odt(o.invoice_at))) : '') + '</div>' + '<button type="button" class="btn ghost sm" id="soRet" style="margin-top:6px">↩️ تسجيل مرتجع من الطلب ده</button>'
         : o.status === 'completed'
           ? (o.invoice_status === 'failed' ? '<div class="err">⚠️ الفاتورة متعملتش: ' + esc(o.invoice_error || 'خطأ غير معروف') + '</div>' : '<p class="muted small" style="margin:0 0 6px">الفاتورة لسه متعملتش.</p>') +
             '<div id="soInvErr"></div><button type="button" class="btn sm" id="soInv">🔁 ' + (o.invoice_status === 'failed' ? 'إعادة المحاولة' : 'اعمل الفاتورة دلوقتي') + ' (' + money(Number(o.total) - Number(o.shipping || 0)) + ')</button>'
@@ -576,6 +576,8 @@
         '<input id="soOvR" maxlength="300" placeholder="سبب التصحيح (إجباري)" style="margin-top:6px"><div style="height:6px"></div><button type="button" class="btn ghost sm" id="soOvOk" style="color:#B91C1C">تنفيذ التصحيح</button></div></details>' : '') +
       '<div id="soErr"></div>' +
       '<h3 style="margin:16px 0 4px">سجل الطلب</h3><ul class="so-hist">' + (o.history || []).map(function (h) { return '<li>' + (h.override ? '<span class="ov">تصحيح استثنائي: </span>' : '') + esc(ST_AR[h.s] || h.s) + ' <small>' + esc(odt(h.at)) + (h.by && h.by !== 'customer' ? ' · ' + esc(h.by) : h.by === 'customer' ? ' · العميل' : '') + (h.reason ? ' · السبب: ' + esc(h.reason) : '') + '</small></li>'; }).join('') + '</ul>', true);
+    var rb = $('#soRet');
+    if (rb) rb.onclick = function () { closeModal(); go('returns', { invoice: o.invoice_no }); };
     var ib = $('#soInv');
     if (ib) ib.onclick = function () {
       busy(ib, true); $('#soInvErr').innerHTML = '';

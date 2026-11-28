@@ -433,6 +433,12 @@ Deno.serve(async (req: Request) => {
       return json(out);
     }
     if (fn === 'publicApi' && String(body?.args?.[0] || '').startsWith('_')) return json({ result: { ok: false, error: 'عملية غير معروفة' } });
+    // فاتورة عليها مرتجع معتمد متتلغيش بالكامل: الإلغاء هيعكس كل نقاطها تاني فوق اللي اتخصم بالمرتجع (خصم مكرر)
+    if (fn === 'adminApi' && body?.args?.[1] === 'voidTransaction') {
+      const txnId = String(body.args?.[2]?.txn_id || '');
+      const r: any[] = txnId ? await s.db.transaction((q) => q("select count(*)::int n from mc_shop_returns where txn_id = $1 and status = 'confirmed'", [txnId])) as any[] : [];
+      if (r[0] && r[0].n > 0) return json({ result: { ok: false, error: 'الفاتورة دي عليها مرتجع معتمد، فمينفعش تتلغي. سجّل مرتجع للمنتجات الباقية من صفحة «المرتجعات».' } });
+    }
     return json(await s.run(body));
   } catch (e) {
     console.error(e);
