@@ -9,8 +9,8 @@
 import postgres from 'npm:postgres@3.4.5';
 import * as crypto from 'node:crypto';
 import { Buffer } from 'node:buffer';
-import { handle } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@c2e02466ac146fb3cabe8e6473f779b8812de18a/server/bundle.js';
-import { handleShop } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@c2e02466ac146fb3cabe8e6473f779b8812de18a/server/shop.js';
+import { handle } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@f2a41ae808b1e1201c55996ff3edbf05bdf37ee4/server/bundle.js';
+import { handleShop } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@f2a41ae808b1e1201c55996ff3edbf05bdf37ee4/server/shop.js';
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3, idle_timeout: 60 });
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -433,6 +433,12 @@ Deno.serve(async (req: Request) => {
       return json(out);
     }
     if (fn === 'publicApi' && String(body?.args?.[0] || '').startsWith('_')) return json({ result: { ok: false, error: 'عملية غير معروفة' } });
+    // فاتورة عليها مرتجع معتمد متتلغيش بالكامل: الإلغاء هيعكس كل نقاطها تاني فوق اللي اتخصم بالمرتجع (خصم مكرر)
+    if (fn === 'adminApi' && body?.args?.[1] === 'voidTransaction') {
+      const txnId = String(body.args?.[2]?.txn_id || '');
+      const r: any[] = txnId ? await s.db.transaction((q) => q("select count(*)::int n from mc_shop_returns where txn_id = $1 and status = 'confirmed'", [txnId])) as any[] : [];
+      if (r[0] && r[0].n > 0) return json({ result: { ok: false, error: 'الفاتورة دي عليها مرتجع معتمد، فمينفعش تتلغي. سجّل مرتجع للمنتجات الباقية من صفحة «المرتجعات».' } });
+    }
     return json(await s.run(body));
   } catch (e) {
     console.error(e);

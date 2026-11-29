@@ -442,7 +442,7 @@ var CUR = 'dashboard', GO_OPT = {};
 var DASH_DAYS = { 'new': 30, inactive: 90, loaded: false };
 function hasFeature(f) { return ((META && META.features) || []).indexOf(f) >= 0; }
 
-var TYPE_AR = { EARN: 'نقاط شراء', REDEEM: 'استبدال', ADJUST_ADD: 'إضافة يدوية', ADJUST_SUB: 'خصم يدوي', REVERSAL: 'إلغاء فاتورة', REDEEM_REVERSAL: 'استرجاع استبدال', EXPIRE: 'انتهاء صلاحية' };
+var TYPE_AR = { EARN: 'نقاط شراء', REDEEM: 'استبدال', ADJUST_ADD: 'إضافة يدوية', ADJUST_SUB: 'خصم يدوي', REVERSAL: 'إلغاء فاتورة', RETURN: 'مرتجع (Return)', REDEEM_REVERSAL: 'استرجاع استبدال', EXPIRE: 'انتهاء صلاحية' };
 var OFFER_STATUS = { live: ['ساري', 'green'], scheduled: ['مجدول', 'gold'], ended: ['منتهي', 'gray'], stopped: ['موقوف', 'red'] };
 
 function rid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
@@ -512,7 +512,7 @@ function boot() {
 
 var PAGES = [
   ['dashboard', 'لوحة المؤشرات', 'dashboard', '📊', '#1BA8A2'], ['reports', 'التقارير', 'dashboard', '📈', '#2563EB'], ['sales', 'تسجيل بيع / استبدال', 'sales', '🧾', '#16A34A'], ['customers', 'العملاء', 'customers_view', '👥', '#2563EB'],
-  ['offers', 'العروض', 'offers_manage', '🎁', '#DB2777'], ['products', 'المنتجات', 'settings', '🛍️', '#EA580C'], ['shoporders', 'طلبات المنتجات', 'settings', '📦', '#0D9488'], ['promos', 'أكواد الخصم', 'settings', '🏷️', '#D63F86'], ['tables', 'الترابيزات', 'sales', '🍽️', '#B45309'], ['tableorders', 'طلبات الترابيزات', 'sales', '🧾', '#7C3AED'], ['whatsapp', 'واتساب', 'whatsapp', '💬', '#059669'], ['birthdays', 'أعياد الميلاد', 'whatsapp', '🎂', '#E11D48'], ['ledger', 'سجل النقاط', 'customers_view', '⭐', '#D97706'],
+  ['offers', 'العروض', 'offers_manage', '🎁', '#DB2777'], ['products', 'المنتجات', 'settings', '🛍️', '#EA580C'], ['shoporders', 'طلبات المنتجات', 'settings', '📦', '#0D9488'], ['promos', 'أكواد الخصم', 'settings', '🏷️', '#D63F86'], ['tables', 'الترابيزات', 'sales', '🍽️', '#B45309'], ['tableorders', 'طلبات الترابيزات', 'sales', '🧾', '#7C3AED'], ['returns', 'المرتجعات', 'sales', '↩️', '#BE185D'], ['whatsapp', 'واتساب', 'whatsapp', '💬', '#059669'], ['birthdays', 'أعياد الميلاد', 'whatsapp', '🎂', '#E11D48'], ['ledger', 'سجل النقاط', 'customers_view', '⭐', '#D97706'],
   ['settings', 'الإعدادات', 'settings', '⚙️', '#475569'], ['users', 'الموظفون', 'users_manage', '🧑‍💼', '#D63F86'], ['activity', 'سجل العمليات', 'audit', '📋', '#0F766E'], ['export', 'Export Data to Excel', null, '📗', '#16A34A'], ['backup', 'Backup & Restore', null, '🛡️', '#0F766E'], ['qr', 'QR المحل', null, '🔳', '#211020']
 ];
 function pageOk(p) {
@@ -537,6 +537,7 @@ function go(p, opt) {
   ({ dashboard: function (v) { if (window.viewDashboard2) viewDashboard2(v); else viewDashboard(v); }, export: function (v) { if (window.viewExport) viewExport(v); else v.innerHTML = '<div class="err">تعذر تحميل الصفحة، حدّث الصفحة</div>'; }, backup: function (v) { if (window.viewBackup) viewBackup(v); else v.innerHTML = '<div class="err">تعذر تحميل الصفحة، حدّث الصفحة</div>'; }, reports: viewReports, birthdays: viewBirthdays, sales: viewSales, customers: viewCustomers, offers: viewOffers, shoporders: function (v) { if (window.viewShopOrders) viewShopOrders(v); else v.innerHTML = '<div class="err">تعذر تحميل الصفحة، حدّث الصفحة</div>'; }, promos: function (v) { if (window.viewShopPromos) viewShopPromos(v); else v.innerHTML = '<div class="err">تعذر تحميل الصفحة، حدّث الصفحة</div>'; }, products: function (v) { if (window.viewProducts) viewProducts(v); else v.innerHTML = '<div class="err">تعذر تحميل صفحة المنتجات، حدّث الصفحة</div>'; }, whatsapp: viewWhatsApp,
      tables: function (v) { if (window.viewTables) viewTables(v); else v.innerHTML = '<div class="err">تعذر تحميل الصفحة، حدّث الصفحة</div>'; },
      tableorders: function (v) { if (window.viewTableOrders) viewTableOrders(v); else v.innerHTML = '<div class="err">تعذر تحميل الصفحة، حدّث الصفحة</div>'; },
+     returns: function (v) { if (window.viewReturns) viewReturns(v); else v.innerHTML = '<div class="err">تعذر تحميل الصفحة، حدّث الصفحة</div>'; },
      ledger: viewLedger, settings: viewSettings, users: viewUsers, activity: viewActivity, qr: viewQR }[p] || viewDashboard)(v);
 }
 
@@ -1818,9 +1819,10 @@ function viewQR(v) {
 boot();
 </script>
 
-<script src="shop-admin.js?v=879e5c4896"></script>
+<script src="shop-admin.js?v=5c1a9b3f5b"></script>
 <script src="tables-admin.js?v=68c6787171"></script>
 <script src="reports-admin.js?v=266606cc60"></script>
+<script src="returns-admin.js?v=8d5d38ae39"></script>
 <script>
 /* ================= اشتراك المحل في المنصة (يظهر بس للمحلات المشتركة، مش لـ Cake Shop الأصلي) ================= */
 (function () {
