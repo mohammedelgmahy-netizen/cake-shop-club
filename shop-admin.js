@@ -191,7 +191,7 @@
       var t = p.images && p.images[0] ? (p.images[0].t || p.images[0].u) : '', off = pct(Number(p.price), Number(p.old_price));
       return '<div class="sp-item' + (p.hidden ? ' off' : '') + '" data-open="' + esc(p.id) + '"><div class="sp-th">' + (t ? img(t) : '📦') + '</div>' +
         '<div class="sp-info"><b>' + esc(p.name) + '</b><div class="m">' + (p.code ? '<span class="sp-code">' + esc(p.code) + '</span>' : '') + '<span>' + esc(catName(p.category_id)) + '</span><b style="display:inline;color:#1BA8A2">' + money(p.price) + '</b>' +
-        (off ? '<s>' + money(p.old_price) + '</s><span class="badge red">-' + off + '%</span>' : '') + (p.hidden ? '<span class="badge gray">مخفي</span>' : '') + '</div>' +
+        (off ? '<s>' + money(p.old_price) + '</s><span class="badge red">-' + off + '%</span>' : '') + (p.hidden ? '<span class="badge gray">مخفي</span>' : '') + (p.price_display === 'ask' ? '<span class="badge gray">💬 اسأل عن السعر</span>' : '') + '</div>' +
         (function () { var ps = pState(p), t = stockSum(p); return '<div class="m" style="margin-top:6px"><span class="sp-stock ' + ps.k + '">' + ps.t + '</span>' + (p.track_stock ? '<span class="muted small">متاح ' + t.available + ' · فعلي ' + t.physical + ' · محجوز ' + t.reserved + '</span>' : '') + '</div>' +
           (ps.k === 'low' && ps.low.length ? '<div class="m" style="color:#92400E">⚠️ ' + esc(ps.low.slice(0, 4).join(' · ')) + (ps.low.length > 4 ? ' …' : '') + '</div>' : ''); })() +
         '<div class="m" style="margin-top:6px"><label class="sp-tg"><input type="checkbox" data-av="' + esc(p.id) + '"' + (p.available ? ' checked' : '') + '>متوفر</label>' +
@@ -248,6 +248,9 @@
       '<label>السعر والخصم</label><div class="sp-pricebox"><div class="row"><div><label>سعر البيع *</label><input id="pfPrice" inputmode="decimal" value="' + esc(p.price === '' ? '' : Number(p.price)) + '"></div>' +
       '<div><label>السعر قبل الخصم</label><input id="pfOld" inputmode="decimal" placeholder="سيبه فاضي لو مفيش خصم" value="' + esc(Number(p.old_price) ? Number(p.old_price) : '') + '"></div>' +
       '<div style="flex:0 0 90px"><label>الخصم %</label><input id="pfPct" inputmode="decimal" placeholder="0"></div></div><div class="sp-prev" id="pfPrev"></div></div>' +
+      '<label>طريقة عرض السعر للعميل</label><select id="pfPd"><option value="show"' + (p.price_display === 'ask' ? '' : ' selected') + '>إظهار السعر (Show Price)</option>' +
+      '<option value="ask"' + (p.price_display === 'ask' ? ' selected' : '') + '>اسأل عن السعر (Ask Price)</option></select>' +
+      '<p class="muted small" style="margin:4px 0 0">«اسأل عن السعر» بيخفي السعر عن العميل في التصفح وصفحة المنتج ويظهر له زر واتساب للاستفسار. المنتج بيفضل يتضاف للسلة ويتشري عادي بسعر البيع اللي فوق، وتوفره بيتحدد من «متوفر في المحل» والمخزون بس.</p>' +
       '<label class="check"><input type="checkbox" id="pfAv"' + (p.available ? ' checked' : '') + '><span>متوفر في المحل</span></label>' +
       '<label class="check" style="margin-top:-6px"><input type="checkbox" id="pfVis"' + (p.hidden ? '' : ' checked') + '><span>ظاهر للعملاء في «تصفح منتجاتنا»</span></label>' +
       '<label>الوصف</label><textarea id="pfDesc" rows="5" placeholder="وصف كامل للمنتج">' + esc(p.description) + '</textarea>' +
@@ -367,7 +370,7 @@
       var btn = this; $('#pfErr').innerHTML = '';
       var payload = {
         id: p.id || '', name: $('#pfName').value, code: $('#pfCode').value, category_id: $('#pfCat').value, description: $('#pfDesc').value,
-        price: numVal($('#pfPrice')), old_price: numVal($('#pfOld')), available: $('#pfAv').checked, hidden: !$('#pfVis').checked,
+        price: numVal($('#pfPrice')), old_price: numVal($('#pfOld')), available: $('#pfAv').checked, hidden: !$('#pfVis').checked, price_display: $('#pfPd').value,
         images: IM, specs: SP.filter(function (s) { return String(s[0]).trim() || String(s[1]).trim(); }), colors: CO.filter(function (c) { return String(c.n).trim(); }),
         variants: $('#pfVar').value.split(/[,،\n]/).map(function (s) { return s.trim(); }).filter(Boolean),
         points_mode: $('#pfPts').value, general_offers_mode: $('#pfGen').value, special_offers_mode: $('#pfSpec').value,

@@ -49,7 +49,8 @@ button{font:inherit;color:inherit}
 .pc .off{position:absolute;top:8px;inset-inline-start:8px;background:#E11D48;color:#fff;font-weight:800;font-size:12px;padding:2px 8px;border-radius:999px;direction:ltr}
 .pc .na{position:absolute;inset:auto 0 0 0;background:rgba(36,16,32,.85);color:#FECACA;font-size:12px;font-weight:800;text-align:center;padding:3px}
 .pc .bd{padding:8px 10px 10px}.pc .nm{font-weight:700;font-size:14px;line-height:1.4}
-.pc .pr{margin-top:4px;font-weight:800;color:var(--brand)}.pc .pr s{color:var(--muted);font-weight:600;font-size:12px;margin-inline-start:6px}
+.pc .pr{margin-top:4px;font-weight:800;color:var(--brand)}.pc .pr .ask{color:#25D366;font-size:13px}
+.ask-btn{display:inline-flex;align-items:center;gap:8px;background:#25D366;color:#fff;text-decoration:none;font-weight:800;font-size:15px;border-radius:999px;padding:8px 16px;margin:4px 0}.pc .pr s{color:var(--muted);font-weight:600;font-size:12px;margin-inline-start:6px}
 .ds{font-size:12.5px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .bar{position:fixed;inset:auto 0 0 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 35%);z-index:20}
 .bar .in{max-width:560px;margin:0 auto}
@@ -114,6 +115,13 @@ textarea{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line
   function prod(id) { return (D.catalog.products || []).filter(function (p) { return p.id === id; })[0]; }
   function thumb(p) { var im = (p.images || [])[0]; return im ? (im.t || im.u) : ''; }
   function pct(p) { return p.old_price > p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0; }
+  /* «اسأل عن السعر»: إعداد عرض بس. السعر مبيوصلش للمنيو، لكن المنتج بيتطلب عادي والسيرفر بيحسب سعره الحقيقي في السلة. */
+  function askP(p) { return !!(p && p.ask_price); }
+  function askLink(p) {
+    var n = String((D && D.catalog && D.catalog.whatsapp) || '').replace(/\D/g, '');
+    var link = location.origin + location.pathname + '?menu=1&pd=' + encodeURIComponent(p.id);
+    return 'https://wa.me/' + n + '?text=' + encodeURIComponent('السلام عليكم، عاوز أستفسر عن سعر «' + p.name + '»' + (p.code ? ' (كود ' + p.code + ')' : '') + '\n' + link);
+  }
   function cartCount() { return CART.reduce(function (s, i) { return s + i.qty; }, 0); }
   function stockOf(p, c, v) { if (!p.track_stock || !p.stock) return Infinity; return Number(p.stock[(c || '') + '|' + (v || '')] || 0); }
 
@@ -183,7 +191,7 @@ textarea{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line
         return '<div class="pc" data-p="' + esc(p.id) + '"><div class="im">' + (t ? '<img src="' + esc(t) + '" alt="" loading="lazy">' : '🍰') +
           (off ? '<span class="off">-' + off + '%</span>' : '') + (p.available ? '' : '<span class="na">غير متوفر حالياً</span>') + '</div>' +
           '<div class="bd"><div class="nm">' + esc(p.name) + '</div>' + (p.description ? '<div class="ds">' + esc(p.description) + '</div>' : '') +
-          '<div class="pr">' + money(p.price) + (off ? '<s>' + money(p.old_price) + '</s>' : '') + '</div></div></div>';
+          '<div class="pr">' + (askP(p) ? '<span class="ask">💬 اسأل عن السعر</span>' : money(p.price) + (off ? '<s>' + money(p.old_price) + '</s>' : '')) + '</div></div></div>';
       }).join('') + '</div>' : '<div class="card center muted">مفيش منتجات في القسم ده دلوقتي</div>');
     document.getElementById('back').onclick = function () { go('home'); };
     Array.prototype.forEach.call(app.querySelectorAll('[data-c]'), function (b) { b.onclick = function () { CAT = b.dataset.c; renderMenu(); }; });
@@ -208,7 +216,8 @@ textarea{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line
       var shown = ci && ci.i ? [ci.i] : imgs, off = pct(p), av = stockOf(p, sel.c, sel.v);
       s.el.querySelector('#psb').innerHTML = '<h3 style="margin:4px 0 0">' + esc(p.name) + '</h3>' +
         (shown.length ? '<div class="gal">' + shown.map(function (u) { return '<img src="' + esc(u) + '" alt="">'; }).join('') + '</div>' : '') +
-        '<div style="font-weight:800;font-size:18px;color:var(--brand)">' + money(p.price) + (off ? ' <s class="muted" style="font-size:13px">' + money(p.old_price) + '</s>' : '') + '</div>' +
+        (askP(p) ? '<a class="ask-btn" target="_blank" rel="noopener" href="' + esc(askLink(p)) + '">💬 اسأل عن السعر</a>'
+          : '<div style="font-weight:800;font-size:18px;color:var(--brand)">' + money(p.price) + (off ? ' <s class="muted" style="font-size:13px">' + money(p.old_price) + '</s>' : '') + '</div>') +
         (p.description ? '<p class="muted small" style="white-space:pre-line">' + esc(p.description) + '</p>' : '') +
         (colors.length ? '<div class="small" style="font-weight:700">النكهة' + (sel.c ? ': ' + esc(sel.c) : '') + '</div><div class="opts">' + colors.map(function (k) {
           var out = p.track_stock && (variants.length ? variants.every(function (v) { return stockOf(p, k.n, v) <= 0; }) : stockOf(p, k.n, '') <= 0);
@@ -317,6 +326,9 @@ textarea{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line
     rpc('catalog').then(function (c) {
       D = { catalog: c, table: { name: 'المنيو' }, orders: [], help: [], offers: [], me: null, session: null };
       document.title = (window.MC_SHOP ? '' : 'Cake Shop') + ' · المنيو'; render();
+      // رابط منتج معين (زي الرابط اللي بيتبعت في رسالة «اسأل عن السعر»)
+      var pd = new URLSearchParams(location.search).get('pd'), pp = pd && prod(pd);
+      if (pp) { VIEW = 'menu'; render(); productSheet(pp); }
     }).catch(function (e) { app.innerHTML = '<div class="hd"><img src="' + tLogo() + '" alt=""></div><div class="err">' + esc(e.message) + '</div><button class="btn ghost" type="button" onclick="location.reload()">إعادة المحاولة</button>'; });
     return;
   }

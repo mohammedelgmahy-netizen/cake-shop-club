@@ -64,6 +64,8 @@
     '.pd-price b{font-family:Inter,Cairo,sans-serif;font-size:26px;font-weight:800;color:var(--brand)}',
     '.pd-price s{color:var(--muted);font-size:16px;font-family:Inter,Cairo,sans-serif}',
     '.pd-price .sv{font-size:12.5px;font-weight:800;color:#FDA4AF;background:rgba(244,63,94,.14);border-radius:999px;padding:3px 10px}',
+    '.pc .pr .ask{color:#25D366;font-size:13.5px;font-weight:800}',
+    '.pd-ask{display:inline-flex;align-items:center;gap:8px;margin:6px 0 10px;background:#25D366;color:#fff;text-decoration:none;font-weight:800;font-size:15px;border-radius:999px;padding:9px 18px}',
     '.pd-av{display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:13.5px;border-radius:999px;padding:4px 12px}',
     '.pd-av.y{background:rgba(52,211,153,.13);color:var(--ok)}.pd-av.n{background:rgba(248,113,113,.13);color:var(--bad)}',
     '.pd-sec{margin-top:16px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px}',
@@ -225,6 +227,16 @@
   function cur() { try { return (window.D && D.settings && D.settings.currency) || 'ج.م'; } catch (e) { return 'ج.م'; } }
   function money(n) { return Number(n || 0).toLocaleString('ar-EG-u-nu-latn', { maximumFractionDigits: 2 }) + ' ' + esc(cur()); }
   function pct(p) { return p.old_price > p.price && p.old_price > 0 ? Math.round((1 - p.price / p.old_price) * 100) : 0; }
+  /* «اسأل عن السعر»: إعداد عرض بس. السعر مبيوصلش لصفحات التصفح، لكن المنتج بيتضاف للسلة ويتشري عادي،
+   * والسيرفر بيحسب سعره الحقيقي في السلة وإتمام الطلب. التوفر بيتحدد من p.available والمخزون بس. */
+  function askP(p) { return !!(p && p.ask_price); }
+  function productLink(p) { return location.origin + location.pathname + '?menu=1&pd=' + encodeURIComponent(p.id); }
+  function askLink(p) {
+    var n = String((window.D && D.settings && D.settings.whatsapp_number) || (DATA && DATA.whatsapp) || '').replace(/\D/g, '');
+    var msg = 'السلام عليكم، عاوز أستفسر عن سعر «' + p.name + '»' + (p.code ? ' (كود ' + p.code + ')' : '') + '\n' + productLink(p);
+    return 'https://wa.me/' + n + '?text=' + encodeURIComponent(msg);
+  }
+  function priceHtml(p, off) { return askP(p) ? '<span class="ask">💬 اسأل عن السعر</span>' : '<b>' + money(p.price) + '</b>' + (off ? '<s>' + money(p.old_price) + '</s>' : ''); }
   function norm(s) { return String(s || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ً-ْ]/g, '').replace(/\s+/g, ' ').trim(); }
   function catById(id) { return ((DATA && DATA.categories) || []).filter(function (c) { return c.id === id; })[0]; }
   function prodById(id) { return ((DATA && DATA.products) || []).filter(function (p) { return p.id === id; })[0]; }
@@ -473,7 +485,7 @@
     return '<a class="pc" href="#shop/p/' + esc(p.id) + '" data-pid="' + esc(p.id) + '"><div class="im">' +
       (t ? img(t, p.name, ' loading="lazy"') : '<span class="noimg">📦</span>') +
       (off ? '<span class="off">-' + off + '%</span>' : '') + (p.available ? (bdayDiscType() && p.general_offers !== false ? '<span class="bd-b">🎂 ' + bdayVal() + '</span>' : '') : '<span class="na">غير متوفر حالياً</span>') + '</div>' +
-      '<div class="bd"><div class="nm">' + esc(p.name) + '</div><div class="pr"><b>' + money(p.price) + '</b>' + (off ? '<s>' + money(p.old_price) + '</s>' : '') + '</div>' +
+      '<div class="bd"><div class="nm">' + esc(p.name) + '</div><div class="pr">' + priceHtml(p, off) + '</div>' +
       '<div class="av ' + (p.available ? 'y">● متوفر' : 'n">● غير متوفر') + '</div></div></a>';
   }
   function bindCards(root) {
@@ -487,8 +499,11 @@
       if (ST.cat && p.category_id !== ST.cat) return false;
       return !q || norm(p.name).indexOf(q) >= 0;
     });
-    if (ST.sort === 'asc') list.sort(function (a, b) { return a.price - b.price; });
-    else if (ST.sort === 'desc') list.sort(function (a, b) { return b.price - a.price; });
+    // منتجات «اسأل عن السعر» ملهاش سعر ظاهر، فبتيجي في الآخر في الترتيب بالسعر
+    if (ST.sort === 'asc' || ST.sort === 'desc') list.sort(function (a, b) {
+      if (askP(a) !== askP(b)) return askP(a) ? 1 : -1;
+      return ST.sort === 'asc' ? a.price - b.price : b.price - a.price;
+    });
     else list.sort(function (a, b) { return a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0; });
     return list;
   }
@@ -546,7 +561,8 @@
       (imgs.length > 1 ? '<div class="pd-thumbs" id="pdThumbs">' + imgs.map(function (im, i) { return '<button type="button" data-i="' + i + '"' + (i ? '' : ' class="on"') + '>' + img(im.t || im.u, '') + '</button>'; }).join('') + '</div>' : '') +
       '<div class="pd-body">' + (c ? '<button type="button" class="pd-cat" id="pdCat">' + (c.image ? '' : esc(c.icon || '') + ' ') + esc(c.name) + '</button>' : '') +
       '<h1 class="pd-name">' + esc(p.name) + '</h1>' +
-      '<div class="pd-price"><b>' + money(p.price) + '</b>' + (off ? '<s>' + money(p.old_price) + '</s><span class="sv">خصم ' + off + '% · وفّر ' + money(p.old_price - p.price) + '</span>' : '') + '</div>' +
+      (askP(p) ? '<a class="pd-ask" id="pdAsk" target="_blank" rel="noopener" href="' + esc(askLink(p)) + '">💬 اسأل عن السعر</a><br>'
+        : '<div class="pd-price"><b>' + money(p.price) + '</b>' + (off ? '<s>' + money(p.old_price) + '</s><span class="sv">خصم ' + off + '% · وفّر ' + money(p.old_price - p.price) + '</span>' : '') + '</div>') +
       (bdayDiscType() && p.available && p.general_offers !== false ? '<span class="pd-bday">🎂 خصم عيد ميلادك ' + bdayVal() + ' يتطبق عند إتمام الطلب' + (BDAY.end ? ' · ساري حتى ' + esc(BDAY.end) : '') + '</span><br>' : '') +
       '<span class="pd-av ' + (!p.available ? 'n">✕ غير متوفر حالياً' : lowStock(p) ? 'l">⚡ باقي كمية قليلة' : 'y">✓ متوفر') + '</span>' +
       (p.colors && p.colors.length ? '<div class="pd-sec"><h3>النكهات المتاحة</h3><div class="pd-sw" id="pdSw">' + p.colors.map(function (k, i) { var ci = colorImg(p, k.n); return '<button type="button" class="sw" data-sw="' + i + '">' + (ci ? img(ci.t || ci.u, '') : k.c ? '<i style="background:' + esc(k.c) + '"></i>' : '') + esc(k.n) + '</button>'; }).join('') + '</div></div>' : '') +
@@ -625,18 +641,18 @@
     o.addEventListener('click', function (e) { if (e.target === o) close(); });
     function draw() {
       var t = thumb(p, S.color);
-      o.innerHTML = '<div class="bx"><div class="hd"><div class="t">' + (t ? img(t, '') : '📦') + '</div><div><b>' + esc(p.name) + '</b><span class="small muted">' + money(p.price) + ' للقطعة</span></div><button type="button" class="x" data-x>×</button></div>' +
+      o.innerHTML = '<div class="bx"><div class="hd"><div class="t">' + (t ? img(t, '') : '📦') + '</div><div><b>' + esc(p.name) + '</b><span class="small muted">' + (askP(p) ? 'السعر هيظهر في السلة قبل تأكيد الطلب' : money(p.price) + ' للقطعة') + '</span></div><button type="button" class="x" data-x>×</button></div>' +
         (colors.length ? '<h4>اختار النكهة</h4><div class="ochips">' + colors.map(function (c, i) { var out = stockMax(p, c.n, S.variant) <= 0; return '<button type="button" data-c="' + i + '"' + (S.color === c.n ? ' class="on"' : '') + (out ? ' style="opacity:.45;text-decoration:line-through"' : '') + '>' + (c.c ? '<i style="background:' + esc(c.c) + '"></i>' : '') + esc(c.n) + (out ? ' <small>(خلصت)</small>' : '') + '</button>'; }).join('') + '</div>' : '') +
         (vars.length ? '<h4>اختار الحجم</h4><div class="ochips">' + vars.map(function (v, i) { var out = stockMax(p, S.color, v) <= 0; return '<button type="button" data-v="' + i + '"' + (S.variant === v ? ' class="on"' : '') + (out ? ' style="opacity:.45;text-decoration:line-through"' : '') + '>' + esc(v) + (out ? ' <small>(خلص)</small>' : '') + '</button>'; }).join('') + '</div>' : '') +
         (p.track_stock && (!colors.length || S.color) && (!vars.length || S.variant) ? '<div class="small" style="margin-top:8px;font-weight:700;color:' + (stockOf(p, S.color, S.variant) > 0 ? 'var(--ok)' : 'var(--bad)') + '">' + (stockOf(p, S.color, S.variant) > 0 ? 'المتاح: ' + stockOf(p, S.color, S.variant) : 'الاختيار ده خلص') + '</div>' : '') +
         '<h4>الكمية</h4><div class="oqty"><button type="button" data-q="-1" aria-label="أقل">−</button><span id="oQty">' + S.qty + '</span><button type="button" data-q="1" aria-label="أكتر">+</button></div>' +
-        '<div class="ototal"><span>الإجمالي</span><b id="oTot">' + money(p.price * S.qty) + '</b></div>' +
+        (askP(p) ? '' : '<div class="ototal"><span>الإجمالي</span><b id="oTot">' + money(p.price * S.qty) + '</b></div>') +
         '<div id="oErr"></div><button type="button" class="order-btn" id="oSend" style="width:100%">' + (mode === 'cart' ? '🛒 أضف إلى السلة' : '⚡ اشترِ الآن') + '</button></div>';
       o.querySelector('[data-x]').onclick = close;
       Array.prototype.forEach.call(o.querySelectorAll('[data-c]'), function (b) { b.onclick = function () { S.color = colors[+b.dataset.c].n; draw(); }; });
       Array.prototype.forEach.call(o.querySelectorAll('[data-v]'), function (b) { b.onclick = function () { S.variant = vars[+b.dataset.v]; draw(); }; });
       Array.prototype.forEach.call(o.querySelectorAll('[data-q]'), function (b) {
-        b.onclick = function () { S.qty = Math.min(50, Math.max(1, S.qty + Number(b.dataset.q))); var mx = stockMax(p, S.color, S.variant); if (mx > 0 && S.qty > mx) { S.qty = mx; err('الكمية المتاحة ' + mx + ' بس'); } o.querySelector('#oQty').textContent = S.qty; o.querySelector('#oTot').innerHTML = money(p.price * S.qty); };
+        b.onclick = function () { S.qty = Math.min(50, Math.max(1, S.qty + Number(b.dataset.q))); var mx = stockMax(p, S.color, S.variant); if (mx > 0 && S.qty > mx) { S.qty = mx; err('الكمية المتاحة ' + mx + ' بس'); } o.querySelector('#oQty').textContent = S.qty; var tt = o.querySelector('#oTot'); if (tt) tt.innerHTML = money(p.price * S.qty); };
       });
       o.querySelector('#oSend').onclick = go;
     }
