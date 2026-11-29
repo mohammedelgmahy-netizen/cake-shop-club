@@ -233,10 +233,10 @@
   function productLink(p) { return location.origin + location.pathname + '?menu=1&pd=' + encodeURIComponent(p.id); }
   function askLink(p) {
     var n = String((window.D && D.settings && D.settings.whatsapp_number) || (DATA && DATA.whatsapp) || '').replace(/\D/g, '');
-    var msg = 'السلام عليكم، عاوز أستفسر عن سعر «' + p.name + '»' + (p.code ? ' (كود ' + p.code + ')' : '') + '\n' + productLink(p);
+    var msg = 'السلام عليكم، أريد الاستفسار عن سعر المنتج التالي:\n\nاسم المنتج: ' + p.name + '\n\nرابط المنتج: ' + productLink(p);
     return 'https://wa.me/' + n + '?text=' + encodeURIComponent(msg);
   }
-  function priceHtml(p, off) { return askP(p) ? '<span class="ask">💬 اسأل عن السعر</span>' : '<b>' + money(p.price) + '</b>' + (off ? '<s>' + money(p.old_price) + '</s>' : ''); }
+  function priceHtml(p, off) { return askP(p) ? '<span class="ask">💬 Ask Price</span>' : '<b>' + money(p.price) + '</b>' + (off ? '<s>' + money(p.old_price) + '</s>' : ''); }
   function norm(s) { return String(s || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ً-ْ]/g, '').replace(/\s+/g, ' ').trim(); }
   function catById(id) { return ((DATA && DATA.categories) || []).filter(function (c) { return c.id === id; })[0]; }
   function prodById(id) { return ((DATA && DATA.products) || []).filter(function (p) { return p.id === id; })[0]; }
@@ -561,7 +561,7 @@
       (imgs.length > 1 ? '<div class="pd-thumbs" id="pdThumbs">' + imgs.map(function (im, i) { return '<button type="button" data-i="' + i + '"' + (i ? '' : ' class="on"') + '>' + img(im.t || im.u, '') + '</button>'; }).join('') + '</div>' : '') +
       '<div class="pd-body">' + (c ? '<button type="button" class="pd-cat" id="pdCat">' + (c.image ? '' : esc(c.icon || '') + ' ') + esc(c.name) + '</button>' : '') +
       '<h1 class="pd-name">' + esc(p.name) + '</h1>' +
-      (askP(p) ? '<a class="pd-ask" id="pdAsk" target="_blank" rel="noopener" href="' + esc(askLink(p)) + '">💬 اسأل عن السعر</a><br>'
+      (askP(p) ? '<a class="pd-ask" id="pdAsk" target="_blank" rel="noopener" href="' + esc(askLink(p)) + '">💬 Ask Price</a><br>'
         : '<div class="pd-price"><b>' + money(p.price) + '</b>' + (off ? '<s>' + money(p.old_price) + '</s><span class="sv">خصم ' + off + '% · وفّر ' + money(p.old_price - p.price) + '</span>' : '') + '</div>') +
       (bdayDiscType() && p.available && p.general_offers !== false ? '<span class="pd-bday">🎂 خصم عيد ميلادك ' + bdayVal() + ' يتطبق عند إتمام الطلب' + (BDAY.end ? ' · ساري حتى ' + esc(BDAY.end) : '') + '</span><br>' : '') +
       '<span class="pd-av ' + (!p.available ? 'n">✕ غير متوفر حالياً' : lowStock(p) ? 'l">⚡ باقي كمية قليلة' : 'y">✓ متوفر') + '</span>' +
@@ -641,7 +641,7 @@
     o.addEventListener('click', function (e) { if (e.target === o) close(); });
     function draw() {
       var t = thumb(p, S.color);
-      o.innerHTML = '<div class="bx"><div class="hd"><div class="t">' + (t ? img(t, '') : '📦') + '</div><div><b>' + esc(p.name) + '</b><span class="small muted">' + (askP(p) ? 'السعر هيظهر في السلة قبل تأكيد الطلب' : money(p.price) + ' للقطعة') + '</span></div><button type="button" class="x" data-x>×</button></div>' +
+      o.innerHTML = '<div class="bx"><div class="hd"><div class="t">' + (t ? img(t, '') : '📦') + '</div><div><b>' + esc(p.name) + '</b>' + (askP(p) ? '' : '<span class="small muted">' + money(p.price) + ' للقطعة</span>') + '</div><button type="button" class="x" data-x>×</button></div>' +
         (colors.length ? '<h4>اختار النكهة</h4><div class="ochips">' + colors.map(function (c, i) { var out = stockMax(p, c.n, S.variant) <= 0; return '<button type="button" data-c="' + i + '"' + (S.color === c.n ? ' class="on"' : '') + (out ? ' style="opacity:.45;text-decoration:line-through"' : '') + '>' + (c.c ? '<i style="background:' + esc(c.c) + '"></i>' : '') + esc(c.n) + (out ? ' <small>(خلصت)</small>' : '') + '</button>'; }).join('') + '</div>' : '') +
         (vars.length ? '<h4>اختار الحجم</h4><div class="ochips">' + vars.map(function (v, i) { var out = stockMax(p, S.color, v) <= 0; return '<button type="button" data-v="' + i + '"' + (S.variant === v ? ' class="on"' : '') + (out ? ' style="opacity:.45;text-decoration:line-through"' : '') + '>' + esc(v) + (out ? ' <small>(خلص)</small>' : '') + '</button>'; }).join('') + '</div>' : '') +
         (p.track_stock && (!colors.length || S.color) && (!vars.length || S.variant) ? '<div class="small" style="margin-top:8px;font-weight:700;color:' + (stockOf(p, S.color, S.variant) > 0 ? 'var(--ok)' : 'var(--bad)') + '">' + (stockOf(p, S.color, S.variant) > 0 ? 'المتاح: ' + stockOf(p, S.color, S.variant) : 'الاختيار ده خلص') + '</div>' : '') +
