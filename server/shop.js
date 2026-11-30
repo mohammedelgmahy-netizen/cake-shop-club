@@ -54,6 +54,9 @@ function cleanProduct(p) {
     price, old_price: old,
     available: p.available !== false,
     hidden: !!p.hidden,
+    // طريقة عرض السعر للعميل بس: show = السعر ظاهر، ask = «اسأل عن السعر» (واتساب).
+    // ملهاش أي علاقة بالتوفر أو البيع: المنتج بيتباع بسعره المسجل هنا في الحالتين.
+    price_display: p.price_display === 'ask' ? 'ask' : 'show',
     images: cleanImages(p.images),
     specs, colors, variants,
   };
@@ -75,7 +78,7 @@ function cleanStock(list, v) {
   return out;
 }
 
-const PRODUCT_COLS = 'id, code, category_id, name, description, price, old_price, available, hidden, images, specs, colors, variants, created_at, updated_at, track_stock, low_stock_at, points_mode, general_offers_mode, special_offers_mode';
+const PRODUCT_COLS = 'id, code, category_id, name, description, price, old_price, available, hidden, images, specs, colors, variants, created_at, updated_at, track_stock, low_stock_at, points_mode, general_offers_mode, special_offers_mode, price_display';
 // المتاح لكل اختيار (النكهة|الحجم) للمنتجات اللي عليها تتبع مخزون: المتاح = الفعلي − المحجوز
 const STOCK_AVAIL = `case when p.track_stock then (select coalesce(json_object_agg(s.key, greatest(s.physical - s.reserved, 0)), '{}'::json) from cakeshop.mc_shop_stock s where s.product_id = p.id) end as stock`;
 const STOCK_FULL = `(select coalesce(json_agg(json_build_object('key', s.key, 'physical', s.physical, 'reserved', s.reserved, 'available', greatest(s.physical - s.reserved, 0)) order by s.key), '[]'::json) from cakeshop.mc_shop_stock s where s.product_id = p.id) as stock`;
@@ -96,15 +99,27 @@ function applyRules(pr) {
   return pr;
 }
 
+/* «اسأل عن السعر» (price_display = 'ask'): ده إعداد عرض بس.
+ * السعر بيتشال من بيانات التصفح اللي بتروح للعميل (علشان ميبانش في الصفحة ولا في الشبكة)،
+ * لكنه فاضل في قاعدة البيانات، وبيظهر للإدارة، والسيرفر بيحسب بيه السلة والطلب عادي (quote/checkout).
+ * التوفر والإضافة للسلة والشراء بيتحكم فيهم available/hidden/المخزون بس. */
+function publicPrice(pr) {
+  pr.ask_price = pr.price_display === 'ask';
+  if (pr.ask_price) { pr.price = null; pr.old_price = null; }
+  delete pr.price_display;
+  return pr;
+}
+
 async function catalog(sql) {
   const [r] = await sql.unsafe(`select json_build_object(
+    'whatsapp', (select value from cakeshop.mc_settings where key = 'whatsapp_number'),
     'categories', (select coalesce(json_agg(c order by c.sort, c.created_at), '[]') from (select ${CATEGORY_COLS}, created_at from cakeshop.mc_shop_categories where not hidden) c),
     'products', (select coalesce(json_agg(p order by p.created_at desc), '[]') from (
       select ${PRODUCT_COLS}, ${STOCK_AVAIL}, ${RULE_COLS} from cakeshop.mc_shop_products p
       where not p.hidden and (p.category_id is null or p.category_id in (select id from cakeshop.mc_shop_categories where not hidden))) p)
   ) as data`);
   const d = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
-  (d.products || []).forEach(applyRules);
+  (d.products || []).forEach((pr) => publicPrice(applyRules(pr)));
   return d;
 }
 
@@ -828,12 +843,12 @@ export async function handleShop(body, ctx) {
         if (p.id) {
           r = await tx.unsafe(`update cakeshop.mc_shop_products set name=$1, category_id=$2, description=$3, price=$4, old_price=$5,
             available=$6, hidden=$7, images=$8::text::jsonb, specs=$9::text::jsonb, colors=$10::text::jsonb, variants=$11::text::jsonb, code=$12, track_stock=$13, low_stock_at=$14,
-            points_mode=$16, general_offers_mode=$17, special_offers_mode=$18, updated_at=now()
-            where id=$15 returning id`, [...vals, v.code, track, low, T(p.id), ...rules]);
+            points_mode=$16, general_offers_mode=$17, special_offers_mode=$18, price_display=$19, updated_at=now()
+            where id=$15 returning id`, [...vals, v.code, track, low, T(p.id), ...rules, v.price_display]);
           if (!r.length) throw new Error('المنتج غير موجود');
         } else {
-          r = await tx.unsafe(`insert into cakeshop.mc_shop_products (name, category_id, description, price, old_price, available, hidden, images, specs, colors, variants, code, track_stock, low_stock_at, points_mode, general_offers_mode, special_offers_mode)
-            values ($1,$2,$3,$4,$5,$6,$7,$8::text::jsonb,$9::text::jsonb,$10::text::jsonb,$11::text::jsonb,$12,$13,$14,$15,$16,$17) returning id`, [...vals, v.code, track, low, ...rules]);
+          r = await tx.unsafe(`insert into cakeshop.mc_shop_products (name, category_id, description, price, old_price, available, hidden, images, specs, colors, variants, code, track_stock, low_stock_at, points_mode, general_offers_mode, special_offers_mode, price_display)
+            values ($1,$2,$3,$4,$5,$6,$7,$8::text::jsonb,$9::text::jsonb,$10::text::jsonb,$11::text::jsonb,$12,$13,$14,$15,$16,$17,$18) returning id`, [...vals, v.code, track, low, ...rules, v.price_display]);
         }
         // الكميات الفعلية (جرد/إضافة بضاعة): كل تغيير بيتسجل في سجل حركات المخزون
         if (track) for (const l of levels) {
