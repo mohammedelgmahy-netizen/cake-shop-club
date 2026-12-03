@@ -70,6 +70,16 @@ export const CATALOG = [
     ['reports.export', 'تصدير التقارير Excel'],
     ['reports.profit', 'الأرباح والتكاليف (سعر التكلفة)'],
   ] },
+  { id: 'hr', title: 'الموظفين: الحضور والانصراف والرواتب (HR)', icon: '⏱️', items: [
+    ['hr.view', 'عرض حضور وانصراف كل الموظفين ولوحة الحضور'],
+    ['hr.attendance_edit', 'تعديل سجلات الحضور والانصراف (تعديل إداري موثق)'],
+    ['hr.settings', 'إعدادات الدوام والورديات وقواعد الخصومات وجداول الموظفين'],
+    ['hr.leaves', 'تسجيل الإجازات والعطلات الرسمية'],
+    ['hr.advances', 'تسجيل السلف والمكافآت والخصومات اليدوية'],
+    ['hr.salaries', 'عرض وتحديد رواتب وأجور الموظفين وكشوف المرتبات'],
+    ['hr.payroll', 'اعتماد وإغلاق رواتب الشهر وتسجيل صرفها'],
+    ['hr.reports', 'تقارير الموظفين وتصديرها Excel وPDF'],
+  ] },
   { id: 'system', title: 'إعدادات النظام', icon: '⚙️', items: [
     ['settings.view', 'الوصول للإعدادات'],
     ['settings.edit', 'تعديل الإعدادات'],
@@ -96,7 +106,9 @@ export const BUILTIN_TEMPLATES = [
     'products.categories', 'reports.products'] },
   { id: 'customer_service', name: 'خدمة العملاء (Customer Service)', perms: ['customers.view', 'customers.add', 'customers.edit', 'customers.card', 'customers.notify',
     'orders.view', 'orders.edit', 'invoices.view', 'offers.view', 'reports.customers'] },
-  { id: 'manager', name: 'مدير الفرع (Store Manager)', perms: ALL.filter((k) => !['perms.manage', 'data.backup', 'data.export', 'data.wipe', 'reports.profit', 'customers.loyalty_rules'].includes(k)) },
+  { id: 'hr_officer', name: 'مسؤول شؤون الموظفين (HR Officer)', perms: ['hr.view', 'hr.attendance_edit', 'hr.leaves', 'hr.advances', 'hr.reports'] },
+  { id: 'manager', name: 'مدير الفرع (Store Manager)', perms: ALL.filter((k) => !['perms.manage', 'data.backup', 'data.export', 'data.wipe', 'reports.profit', 'customers.loyalty_rules',
+    'hr.settings', 'hr.advances', 'hr.salaries', 'hr.payroll'].includes(k)) },
 ];
 
 // صلاحيات النظام القديم → الجديدة (بنفس اللي الموظف كان يقدر يعمله بالظبط)
@@ -275,6 +287,18 @@ const SHOP_RULES = {
   returnSettings: one('settings.edit'),
   permsData: one('perms.manage', 'staff.manage'), permsSave: one('perms.manage'), permsCopy: one('perms.manage'),
   templateSave: one('perms.manage'), templateDelete: one('perms.manage'),
+  // الحضور والانصراف والرواتب (server/hr.js). شاشة الموظف نفسه مفتوحة لأي موظف داخل بحسابه، وبتشوف بياناته هو بس.
+  hrMe: () => '', hrCheckIn: () => '', hrCheckOut: () => '',
+  hrBoard: one('hr.view'),
+  hrRecords: one('hr.view', 'hr.attendance_edit'), hrRecordSave: one('hr.attendance_edit'), hrRecordDelete: one('hr.attendance_edit'),
+  hrSetup: one('hr.view', 'hr.settings', 'hr.salaries', 'hr.leaves', 'hr.advances', 'hr.payroll', 'hr.reports', 'hr.attendance_edit'),
+  hrConfigSave: one('hr.settings'), hrShiftSave: one('hr.settings'), hrShiftDelete: one('hr.settings'),
+  hrProfileSave: one('hr.settings', 'hr.salaries'), // التفاصيل جوه: الراتب محتاج hr.salaries والجدول محتاج hr.settings
+  hrLeaves: one('hr.leaves', 'hr.view'), hrLeaveSave: one('hr.leaves'), hrLeaveDelete: one('hr.leaves'), hrHolidaySave: one('hr.leaves'), hrHolidayDelete: one('hr.leaves'),
+  hrMoney: one('hr.advances', 'hr.salaries'), hrAdvanceSave: one('hr.advances'), hrAdvanceCancel: one('hr.advances'), hrAdjustSave: one('hr.advances'), hrAdjustDelete: one('hr.advances'),
+  hrPayroll: one('hr.salaries', 'hr.payroll'), hrApprove: one('hr.payroll'), hrPayout: one('hr.payroll'),
+  hrAmend: () => 'owner', hrReopen: () => 'owner', // تعديل راتب معتمد أو إعادة فتح الشهر: صاحب المحل بس
+  hrReport: one('hr.reports'),
 };
 export const SHOP_PERM_ACTIONS = ['myPerms', 'permsData', 'permsSave', 'permsCopy', 'templateSave', 'templateDelete', 'deletePromo', 'deleteOffer'];
 

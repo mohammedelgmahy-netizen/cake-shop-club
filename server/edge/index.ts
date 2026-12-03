@@ -9,9 +9,10 @@
 import postgres from 'npm:postgres@3.4.5';
 import * as crypto from 'node:crypto';
 import { Buffer } from 'node:buffer';
-import { handle } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@4a877c1bd0e78db7a988d511f3f226488b595f99/server/bundle.js';
-import { handleShop } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@4a877c1bd0e78db7a988d511f3f226488b595f99/server/shop.js';
-import { gate, refine, deniedMsg, staffFromToken, withPerms, storePerms, permsAdmin, guardUserWrite, audit, fineToLegacy, clean, AUDIT_SHOP, CATALOG } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@4a877c1bd0e78db7a988d511f3f226488b595f99/server/perms.js';
+import { handle } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@73d72a0e2aaa7a9e57768a113594b367ebfecd49/server/bundle.js';
+import { handleShop } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@73d72a0e2aaa7a9e57768a113594b367ebfecd49/server/shop.js';
+import { gate, refine, deniedMsg, staffFromToken, withPerms, storePerms, permsAdmin, guardUserWrite, audit, fineToLegacy, clean, AUDIT_SHOP, CATALOG } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@73d72a0e2aaa7a9e57768a113594b367ebfecd49/server/perms.js';
+import { hrAdmin, hrError, HR_ACTIONS, HR_AUDIT } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@73d72a0e2aaa7a9e57768a113594b367ebfecd49/server/hr.js';
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3, idle_timeout: 60 });
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -479,6 +480,26 @@ Deno.serve(async (req: Request) => {
             { op: action, name: p.name, to: p.to_user_ids || p.to_user_id, added: data.added, removed: data.removed, perms: action === 'templateSave' ? clean(p.perms) : undefined });
           return json({ result: { ok: true, data } });
         } catch (e) { return json({ result: { ok: false, error: e instanceof Error && /[؀-ۿ]/.test(e.message) ? e.message : ERR } }); }
+      }
+      // ---- الحضور والانصراف والرواتب (server/hr.js): كل عملية في transaction واحدة، والتعديل الإداري بيتسجل معاها في سجل العمليات ----
+      if (fn === 'shopAdmin' && HR_ACTIONS.includes(action)) {
+        try {
+          const data: any = await s.db.transaction(async (qq) => {
+            const out: any = await hrAdmin(qq, st, action, p, { ip, agent: req.headers.get('user-agent') || '' });
+            const what = (HR_AUDIT as Record<string, string>)[action];
+            if (what) {
+              const a = (out && out.audit) || {};
+              await audit(qq, st, what, 'hr', a.user_id || p.user_id || p.id || p.month || p.day || '', Object.assign({ op: action }, a));
+            }
+            return out;
+          });
+          if (data && typeof data === 'object') delete data.audit;
+          return json({ result: { ok: true, data } });
+        } catch (e) {
+          const m = hrError(e);
+          if (!m) console.error('hr', e);
+          return json({ result: { ok: false, error: m || ERR } });
+        }
       }
       // ---- حماية حسابات الموظفين: محدش يعدّل نفسه أو صاحب المحل أو يدّي صلاحية مش معاه ----
       if (fn === 'adminApi' && (action === 'saveUser' || action === 'resetPassword') && st) {
