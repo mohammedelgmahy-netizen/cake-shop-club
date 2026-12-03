@@ -327,7 +327,9 @@ async function cancelDraft(sql, user, id, reason) {
 export async function returnsAdmin(ctx, user, action, p) {
   const { sql } = ctx;
   const perms = user.permissions || [];
-  const canConfirm = user.role === 'owner' || perms.indexOf('void') >= 0;
+  // الصلاحيات التفصيلية (server/perms.js) لو موجودة، وإلا الصلاحيات القديمة
+  const can = typeof user.can === 'function' ? user.can : (k) => user.role === 'owner' || perms.indexOf({ 'invoices.delete': 'void', 'settings.edit': 'settings' }[k]) >= 0;
+  const canConfirm = can('invoices.delete');
   if (action === 'returns') {
     const st = ['draft', 'confirmed', 'cancelled'].indexOf(T(p.status)) >= 0 ? T(p.status) : '';
     const rows = await sql.unsafe(`select * from cakeshop.mc_shop_returns ${st ? 'where status = $1' : ''} order by created_at desc limit 500`, st ? [st] : []);
@@ -335,7 +337,7 @@ export async function returnsAdmin(ctx, user, action, p) {
       from cakeshop.mc_transactions t left join cakeshop.mc_customers c on c.customer_id = t.customer_id
       where t.status <> 'void' order by t.created_at desc limit 30`);
     return { returns: rows.map(retRow), recent: recent.map((x) => Object.assign(x, { net_amount: Number(x.net_amount), points_earned: Number(x.points_earned) })),
-      mode: await returnMode(sql), modes: RETURN_MODES, can_confirm: canConfirm, can_settings: perms.indexOf('settings') >= 0 };
+      mode: await returnMode(sql), modes: RETURN_MODES, can_confirm: canConfirm, can_settings: can('settings.edit'), can_create: can('invoices.edit') };
   }
   if (action === 'returnInvoice') {
     const inv = await loadInvoice(sql, p.invoice_no);
@@ -345,14 +347,17 @@ export async function returnsAdmin(ctx, user, action, p) {
     return { invoice: publicInvoice(inv, prev), balance: bal, history: hist.map(retRow), mode: await returnMode(sql) };
   }
   if (action === 'returnPreview') return preview(ctx, p);
-  if (action === 'returnSave') return saveDraft(ctx, user, p);
+  if (action === 'returnSave') {
+    if (!can('invoices.edit')) throw new Error('ليس لديك صلاحية: تعديل الفواتير (تسجيل مرتجع)');
+    return saveDraft(ctx, user, p);
+  }
   if (action === 'returnConfirm') {
     if (!canConfirm) throw new Error('اعتماد المرتجع محتاج صلاحية «إلغاء الفواتير» أو صاحب المحل');
     return confirmReturn(ctx, user, T(p.id));
   }
   if (action === 'returnCancel') return cancelDraft(sql, user, T(p.id), p.reason);
   if (action === 'returnSettings') {
-    if (perms.indexOf('settings') < 0) throw new Error('ليس لديك صلاحية: الإعدادات');
+    if (!can('settings.edit')) throw new Error('ليس لديك صلاحية: الإعدادات');
     const m = T(p.mode);
     if (!RETURN_MODES[m]) throw new Error('اختيار غير معروف');
     await sql.unsafe('update cakeshop.mc_shop_settings set return_points_mode = $1, updated_at = now() where id = 1', [m]);

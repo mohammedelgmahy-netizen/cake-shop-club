@@ -78,6 +78,38 @@ function cleanStock(list, v) {
   return out;
 }
 
+// أسماء الصلاحيات اللي بتتفحص جوه الكود ده (للرسايل)
+const PERM_AR = { 'products.add': 'إضافة منتج جديد', 'products.edit': 'تعديل بيانات المنتجات', 'products.code': 'تكويد المنتجات', 'products.code_edit': 'تعديل أكواد المنتجات',
+  'products.price': 'تحديد وتعديل الأسعار', 'products.stock': 'تعديل المخزون', 'reports.profit': 'الأرباح والتكاليف', 'offers.edit': 'تعديل العروض وأكواد الخصم',
+  'offers.toggle': 'تفعيل أو إيقاف العروض والأكواد', 'offers.discount': 'التحكم في نسب وقيم الخصم', 'offers.add': 'إنشاء عرض أو كود خصم' };
+/** الصلاحيات اللي محتاجها حفظ المنتج ده (حسب اللي اتغير فعلاً). cur = المنتج الحالي أو null لو جديد */
+export function productNeeds(cur, v, o) {
+  const need = new Set();
+  const n = (x) => Math.round(Number(x || 0) * 100) / 100;
+  if (!cur) {
+    need.add('products.add');
+    if (v.code) need.add('products.code');
+    if (n(v.price) || n(v.old_price) || v.price_display === 'ask') need.add('products.price');
+    if (o.track && (o.levels || []).some((l) => Number(l.physical) > 0)) need.add('products.stock');
+  } else {
+    const edit = T(cur.name) !== v.name || String(cur.category_id || '') !== String(v.category_id || '') || T(cur.description) !== v.description
+      || !!cur.available !== v.available || !!cur.hidden !== v.hidden || canon(jarr(cur.images)) !== canon(v.images) || canon(jarr(cur.specs)) !== canon(v.specs)
+      || canon(jarr(cur.colors)) !== canon(v.colors) || canon(jarr(cur.variants)) !== canon(v.variants)
+      || (cur.points_mode || 'inherit') !== o.rules[0] || (cur.general_offers_mode || 'inherit') !== o.rules[1] || (cur.special_offers_mode || 'inherit') !== o.rules[2];
+    if (edit) need.add('products.edit');
+    if (T(cur.code) !== v.code) need.add(T(cur.code) ? 'products.code_edit' : 'products.code');
+    if (n(cur.price) !== n(v.price) || n(cur.old_price) !== n(v.old_price) || (cur.price_display || 'show') !== v.price_display) need.add('products.price');
+    const have = {}; jarr(cur.stock).forEach((s) => { have[s.key] = Number(s.physical); });
+    const stockChanged = !!cur.track_stock !== !!o.track || (o.track && Number(cur.low_stock_at) !== Number(o.low))
+      || (o.track && (o.levels || []).some((l) => Number(l.physical) !== (have[l.key] === undefined ? 0 : have[l.key])));
+    if (stockChanged) need.add('products.stock');
+  }
+  if (o.cost !== undefined && (cur ? (cur.cost_price === null || cur.cost_price === undefined ? null : n(cur.cost_price)) : null) !== (o.cost === null ? null : n(o.cost))) {
+    need.add('products.price'); need.add('reports.profit');
+  }
+  return Array.from(need);
+}
+
 const PRODUCT_COLS = 'id, code, category_id, name, description, price, old_price, available, hidden, images, specs, colors, variants, created_at, updated_at, track_stock, low_stock_at, points_mode, general_offers_mode, special_offers_mode, price_display';
 // المتاح لكل اختيار (النكهة|الحجم) للمنتجات اللي عليها تتبع مخزون: المتاح = الفعلي − المحجوز
 const STOCK_AVAIL = `case when p.track_stock then (select coalesce(json_object_agg(s.key, greatest(s.physical - s.reserved, 0)), '{}'::json) from cakeshop.mc_shop_stock s where s.product_id = p.id) end as stock`;
@@ -615,6 +647,9 @@ export async function handleShop(body, ctx) {
     const user = await ctx.verifyAdmin(token);
     if (!user.ok) return { result: user.res };
     const perms = user.permissions || [];
+    // الصلاحيات التفصيلية (server/perms.js): البوابة في دالة الـ Edge فحصت العملية نفسها، وهنا الفحص الدقيق لحقول كل عملية
+    const can = typeof user.can === 'function' ? user.can : () => user.role === 'owner';
+    user.can = can;
     // الترابيزات وطلباتها: لموظف الكاشير (المبيعات) وصاحب المحل. إضافة وتعديل الترابيزات: صلاحية الإعدادات
     if (TABLE_STAFF_ACTIONS.indexOf(action) >= 0) {
       if (perms.indexOf('sales') < 0 && perms.indexOf('settings') < 0) return bad('ليس لديك صلاحية: الترابيزات');
@@ -625,7 +660,8 @@ export async function handleShop(body, ctx) {
       return ok(await reportsAdmin(sql, user, action, p));
     }
     if (OWNER_DATA_ACTIONS.indexOf(action) >= 0) {
-      if (user.role !== 'owner') return bad('تصدير البيانات والنسخ الاحتياطي لصاحب المحل بس');
+      const need = action === 'exportData' ? 'data.export' : action === 'wipeData' ? 'data.wipe' : 'data.backup';
+      if (!can(need)) return bad(need === 'data.export' ? 'ليس لديك صلاحية: تصدير البيانات' : need === 'data.wipe' ? 'ليس لديك صلاحية: حذف البيانات التشغيلية' : 'ليس لديك صلاحية: النسخ الاحتياطي والاسترجاع');
       return ok(await ownerData(sql, user, action, p));
     }
     // المرتجعات وخصم النقاط: الكاشير يسجل مسودة، والاعتماد (اللي بيخصم النقاط) لصلاحية «إلغاء الفواتير» أو صاحب المحل
@@ -637,17 +673,25 @@ export async function handleShop(body, ctx) {
       if (perms.indexOf('settings') < 0) return bad('ليس لديك صلاحية: إدارة الترابيزات');
       return ok(await tablesAdmin(ctx, token, user, action, p));
     }
-    if (perms.indexOf('settings') < 0) {
-      // موظف المبيعات يقدر يغيّر حالة طلبات الترابيزات بس
-      const dine = action === 'setOrderStatus' && UUID.test(T(p.id)) && perms.indexOf('sales') >= 0
-        && (await sql.unsafe("select 1 from cakeshop.mc_shop_orders where id = $1 and delivery = 'dinein'", [T(p.id)])).length;
-      if (!dine) return bad('ليس لديك صلاحية: إدارة المنتجات');
-    }
+    if (action === 'setOrderStatus') {
+      // طلب ترابيزة → صلاحية «تغيير حالات طلبات الترابيزات». طلب أونلاين → «تغيير حالة الطلبات»،
+      // والرفض/الإلغاء → «إلغاء ورفض الطلبات»، والإتمام (اللي بيصدر الفاتورة) → «إصدار الفواتير»
+      const o = UUID.test(T(p.id)) ? await sql.unsafe('select delivery from cakeshop.mc_shop_orders where id = $1', [T(p.id)]) : [];
+      if (!o.length) return bad('الطلب غير موجود');
+      const st = T(p.status);
+      if (o[0].delivery === 'dinein') {
+        if (!can('tables.status')) return bad('ليس لديك صلاحية: تغيير حالات طلبات الترابيزات');
+      } else {
+        if (!can('orders.status')) return bad('ليس لديك صلاحية: تغيير حالة الطلبات');
+        if ((st === 'rejected' || st === 'cancelled') && !can('orders.cancel')) return bad('ليس لديك صلاحية: إلغاء ورفض الطلبات');
+        if (st === 'completed' && !can('invoices.issue')) return bad('ليس لديك صلاحية: إصدار الفواتير');
+      }
+    } else if (perms.indexOf('settings') < 0) return bad('ليس لديك صلاحية: إدارة المنتجات');
 
     if (action === 'list') {
       const [r] = await sql.unsafe(`select json_build_object(
         'categories', (select coalesce(json_agg(c order by c.sort, c.created_at), '[]') from cakeshop.mc_shop_categories c),
-        'products', (select coalesce(json_agg(p order by p.created_at desc), '[]') from (select ${PRODUCT_COLS}, ${STOCK_FULL} from cakeshop.mc_shop_products p) p)
+        'products', (select coalesce(json_agg(p order by p.created_at desc), '[]') from (select ${PRODUCT_COLS}, ${STOCK_FULL}${can('reports.profit') ? ', p.cost_price' : ''} from cakeshop.mc_shop_products p) p)
       ) as data`);
       return ok(typeof r.data === 'string' ? JSON.parse(r.data) : r.data);
     }
@@ -751,6 +795,21 @@ export async function handleShop(body, ctx) {
 
     if (action === 'savePromo') {
       const v = cleanPromo(p);
+      if (p.id) { // تعديل كود موجود: التفعيل/الإيقاف وقيم الخصم ليهم صلاحيات منفصلة
+        const c = UUID.test(T(p.id)) ? (await sql.unsafe('select * from cakeshop.mc_shop_promos where id = $1', [T(p.id)]))[0] : null;
+        if (!c) return bad('الكود غير موجود');
+        const n2 = (x) => Math.round(Number(x || 0) * 100) / 100;
+        const d2 = (x) => (x ? new Date(x).toISOString().slice(0, 10) : null);
+        const needs = [];
+        if (!!c.active !== v.active) needs.push('offers.toggle');
+        if (c.kind !== v.kind || n2(c.value) !== n2(v.value) || n2(c.max_discount) !== n2(v.max_discount)) needs.push('offers.discount');
+        if (c.code !== v.code || n2(c.min_order) !== n2(v.min_order) || Number(c.max_uses) !== v.max_uses || Number(c.per_customer) !== v.per_customer || !!c.stackable !== !!v.stackable
+          || canon(jarr(c.product_ids)) !== canon(v.product_ids) || canon(jarr(c.category_ids)) !== canon(v.category_ids)
+          || (c.starts_on && typeof c.starts_on === 'object' ? c.starts_on.toISOString().slice(0, 10) : d2(c.starts_on)) !== v.starts_on
+          || (c.ends_on && typeof c.ends_on === 'object' ? c.ends_on.toISOString().slice(0, 10) : d2(c.ends_on)) !== v.ends_on) needs.push('offers.edit');
+        const miss = needs.find((k) => !can(k));
+        if (miss) return bad('ليس لديك صلاحية: ' + PERM_AR[miss]);
+      }
       const dup = await sql.unsafe('select 1 from cakeshop.mc_shop_promos where lower(code) = lower($1) and id::text <> $2', [v.code, T(p.id)]);
       if (dup.length) return bad('فيه كود خصم تاني بنفس الاسم');
       const vals = [v.code, v.kind, v.value, v.min_order, v.max_discount, v.starts_on, v.ends_on, v.max_uses, v.per_customer, v.active,
@@ -772,6 +831,23 @@ export async function handleShop(body, ctx) {
       const r = await sql.unsafe('update cakeshop.mc_shop_promos set active=$1, updated_at=now() where id=$2 returning id', [!!p.active, T(p.id)]);
       if (!r.length) return bad('الكود غير موجود');
       return ok({ done: true });
+    }
+
+    if (action === 'deletePromo') {
+      if (!UUID.test(T(p.id))) return bad('الكود غير موجود');
+      const [u] = await sql.unsafe("select count(*)::int n from cakeshop.mc_shop_orders where promo_id = $1", [T(p.id)]);
+      if (u.n > 0) return bad('الكود ده اتستخدم في ' + u.n + ' طلب، فمينفعش يتمسح علشان سجل الطلبات. أوقفه بدل المسح');
+      const r = await sql.unsafe('delete from cakeshop.mc_shop_promos where id = $1 returning id', [T(p.id)]);
+      if (!r.length) return bad('الكود غير موجود');
+      return ok({ done: true });
+    }
+
+    if (action === 'deleteOffer') {
+      const id = T(p.offer_id);
+      if (!id || id.length > 60) return bad('العرض غير موجود');
+      const r = await sql.unsafe('delete from cakeshop.mc_offers where offer_id = $1 returning offer_id, title', [id]);
+      if (!r.length) return bad('العرض غير موجود');
+      return ok({ done: true, title: r[0].title });
     }
 
     if (action === 'shopSettings') return ok(await shopSettings(sql));
@@ -838,6 +914,14 @@ export async function handleShop(body, ctx) {
       if (low > 100000) return bad('حد التنبيه للمخزون المنخفض كبير جداً');
       const levels = cleanStock(p.stock, v);
       if (p.id && !UUID.test(T(p.id))) return bad('المنتج غير موجود');
+      // سعر التكلفة: بيتبعت بس من اللي معاه صلاحية الأرباح، ولو مش مبعوت بيفضل زي ما هو
+      const costIn = p.cost_price === undefined || p.cost_price === null || p.cost_price === '' ? (p.cost_price === '' ? null : undefined) : num(p.cost_price, 'سعر التكلفة');
+      // فحص الصلاحيات لكل حقل: اللي اتغير بس هو اللي محتاج صلاحيته
+      const cur = p.id ? (await sql.unsafe(`select ${PRODUCT_COLS}, cost_price, ${STOCK_FULL} from cakeshop.mc_shop_products p where id = $1`, [T(p.id)]))[0] : null;
+      if (p.id && !cur) return bad('المنتج غير موجود');
+      const needs = productNeeds(cur, v, { track, low, rules, levels, cost: costIn });
+      const missing = needs.find((k) => !can(k));
+      if (missing) return bad('ليس لديك صلاحية: ' + (PERM_AR[missing] || missing));
       const id = await sql.begin(async (tx) => {
         let r;
         if (p.id) {
@@ -846,9 +930,11 @@ export async function handleShop(body, ctx) {
             points_mode=$16, general_offers_mode=$17, special_offers_mode=$18, price_display=$19, updated_at=now()
             where id=$15 returning id`, [...vals, v.code, track, low, T(p.id), ...rules, v.price_display]);
           if (!r.length) throw new Error('المنتج غير موجود');
+          if (costIn !== undefined) await tx.unsafe('update cakeshop.mc_shop_products set cost_price = $2 where id = $1', [T(p.id), costIn]);
         } else {
           r = await tx.unsafe(`insert into cakeshop.mc_shop_products (name, category_id, description, price, old_price, available, hidden, images, specs, colors, variants, code, track_stock, low_stock_at, points_mode, general_offers_mode, special_offers_mode, price_display)
             values ($1,$2,$3,$4,$5,$6,$7,$8::text::jsonb,$9::text::jsonb,$10::text::jsonb,$11::text::jsonb,$12,$13,$14,$15,$16,$17,$18) returning id`, [...vals, v.code, track, low, ...rules, v.price_display]);
+          if (costIn !== undefined) await tx.unsafe('update cakeshop.mc_shop_products set cost_price = $2 where id = $1', [r[0].id, costIn]);
         }
         // الكميات الفعلية (جرد/إضافة بضاعة): كل تغيير بيتسجل في سجل حركات المخزون
         if (track) for (const l of levels) {
@@ -1138,7 +1224,14 @@ export const TABLE_STAFF_ACTIONS = ['tables', 'tableSession', 'tableOrders', 'ta
 export const TABLE_OWNER_ACTIONS = ['saveTable', 'deleteTable'];
 async function tablesAdmin(ctx, token, user, action, p) {
   const { sql } = ctx;
-  if (action === 'tables') return tablesOverview(sql);
+  if (action === 'tables') {
+    const r = await tablesOverview(sql);
+    // كود الـ QR بتاع الترابيزة بيوصل بس لصلاحية «QR Codes الترابيزات» أو «إدارة الترابيزات»
+    if (user.can && !user.can('tables.qr') && !user.can('tables.manage') && r && Array.isArray(r.tables)) r.tables.forEach((t) => { delete t.qr_key; });
+    if (r) r.can = { manage: !!(user.can && user.can('tables.manage')), qr: !!(user.can && (user.can('tables.qr') || user.can('tables.manage'))),
+      orders: !!(user.can && user.can('tables.orders')), status: !!(user.can && user.can('tables.status')), close: !!(user.can && user.can('tables.close')) };
+    return r;
+  }
   if (action === 'saveTable') {
     const name = T(p.name).slice(0, 40);
     if (!name) throw new Error('اكتب رقم أو اسم الترابيزة');
@@ -1288,6 +1381,7 @@ async function salesLines(sql, from, to) {
       lines.push({
         invoice_no: inv, order_no: o.order_no, created_at: o.inv_at,
         customer_id: o.customer_id || o.s_cid || '', customer_name: o.customer_name || o.s_cname || '', member_no: o.member_no || o.s_member || '',
+        product_id: String(it.product_id || ''),
         item_name: T(it.name) + (it.variant ? ' – ' + T(it.variant) : '') + (it.color ? ' – ' + T(it.color) : ''), item_code: T(it.code) || T(pr.code), category: pr.cat || '',
         qty, unit_price: qty ? money2(total / qty) : 0, total, discount: disc, net: money2(total - disc),
         type: dine ? 'dinein' : o.delivery === 'delivery' ? 'delivery' : 'pickup', status,
@@ -1352,7 +1446,19 @@ async function dashShop(sql) {
 }
 
 async function reportsAdmin(sql, user, action, p) {
-  if (action === 'salesItems') return salesLines(sql, p.from, p.to);
+  if (action === 'salesItems') {
+    const lines = await salesLines(sql, p.from, p.to);
+    if (!user.can || !user.can('reports.profit')) return lines;
+    // الأرباح والتكاليف: سعر التكلفة الحالي للمنتج × الكمية (فواتير الكاشير مفيهاش أصناف فملهاش تكلفة)
+    const costs = new Map((await sql.unsafe('select id::text as id, code, cost_price from cakeshop.mc_shop_products where cost_price is not null')).map((r) => [r.id, r]));
+    const byCode = new Map(Array.from(costs.values()).filter((r) => r.code).map((r) => [String(r.code).toLowerCase(), r]));
+    return lines.map((l) => {
+      const c = (l.product_id && costs.get(String(l.product_id))) || (l.item_code && byCode.get(String(l.item_code).toLowerCase()));
+      if (!c || !l.qty) return Object.assign(l, { cost: null, profit: null });
+      const cost = money2(Number(c.cost_price) * l.qty);
+      return Object.assign(l, { cost, profit: money2(l.net - cost) });
+    });
+  }
   if (action === 'dashShop') return dashShop(sql);
   throw new Error('طلب غير معروف');
 }

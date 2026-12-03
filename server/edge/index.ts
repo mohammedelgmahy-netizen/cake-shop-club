@@ -11,6 +11,7 @@ import * as crypto from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { handle } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@0ccc7434037fa8742641b996eaa197e23efc111f/server/bundle.js';
 import { handleShop } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@0ccc7434037fa8742641b996eaa197e23efc111f/server/shop.js';
+import { gate, refine, deniedMsg, staffFromToken, withPerms, storePerms, permsAdmin, guardUserWrite, audit, fineToLegacy, clean, AUDIT_SHOP, CATALOG } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@PERMS_SHA/server/perms.js';
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3, idle_timeout: 60 });
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -104,11 +105,17 @@ function services(t: Tenant) {
   const pre = t.code === DEFAULT_SHOP ? '' : t.code + '-';
   const uploadImage = (d: string) => storeImage(d, 'cs-offers', pre + 'offer', 'تعذر رفع الصورة. ضع رابط صورة يدوياً.');
   const run = (body: unknown) => handle(body, db, { crypto, Buffer, uploadImage });
+  // الصلاحيات التفصيلية للموظف (بتتقري من قاعدة البيانات مع كل طلب، فأي تعديل بيتطبق فوراً)
+  const q = (text: string, params?: unknown[]) => db.transaction((qq) => qq(text, params || [])) as Promise<any[]>;
+  const staff = (token: string) => db.transaction((qq) => staffFromToken(qq, token)) as Promise<any>;
+  let current: any = null; // الموظف صاحب الطلب الحالي (بيتحدد في البوابة)
   const verifyAdmin = async (token: string) => {
     const out: any = await run({ fn: 'adminApi', args: [token, 'me', {}, ''] });
     const res = out && out.result;
     if (!res || !res.ok) return { ok: false, res: res || { ok: false, error: ERR } };
-    return { ok: true, permissions: res.data.user.permissions, role: res.data.user.role || '', name: res.data.user.display_name || res.data.user.username || '' };
+    const st = current && current.user_id === res.data.user.user_id ? current : await staff(token);
+    return { ok: true, permissions: res.data.user.permissions, role: res.data.user.role || '', name: res.data.user.display_name || res.data.user.username || '',
+      user_id: res.data.user.user_id, fine: st ? st.fine : [], can: (k: string) => !!(st && st.can(k)) };
   };
   const adminApi = async (token: string, action: string, payload: unknown, rid: string) => {
     const out: any = await run({ fn: 'adminApi', args: [token, action, payload, rid] });
@@ -122,7 +129,7 @@ function services(t: Tenant) {
     sql: shopSql, verifyAdmin, adminApi, publicApi,
     upload: (d: string) => storeImage(d, 'cs-products', pre + 'product', 'تعذر رفع الصورة، حاول مرة أخرى'),
   });
-  return { run, shop, verifyAdmin, adminApi, db };
+  return { run, shop, verifyAdmin, adminApi, db, q, staff, setCurrent: (st: any) => { current = st; } };
 }
 
 // ---------------- المنصة: التسجيل + لوحة صاحب المنصة ----------------
@@ -387,6 +394,34 @@ async function myPlan(t: Tenant, token: string) {
   return { ok: true, data: { ...r[0], code: t.code, blocked: tenantBlock(t), payment_instructions: u.role === 'owner' ? st.payment_instructions : '' } };
 }
 
+// حفظ موظف (بيانات الحساب + صلاحياته التفصيلية). كود النظام بيحفظ الحساب، والصلاحيات بتتسجل في mc_staff_perms
+// والصلاحيات القديمة بتتحسب منها، فمحدش بياخد صلاحيات دور افتراضي من غير ما حد يختارها.
+async function saveUserFine(s: any, st: any, body: any) {
+  const p: any = body.args[2];
+  let target: any = null;
+  if (p.user_id) {
+    const r = await s.q('select user_id, username, display_name, role, permissions, active from mc_adminusers where user_id = $1', [String(p.user_id)]);
+    if (r.length) target = r[0];
+  }
+  const wantOwner = st.owner && p.role === 'owner';
+  const role = wantOwner ? 'owner' : (target && target.role !== 'owner' ? target.role : 'cashier');
+  let fine: string[] = [];
+  if (role !== 'owner') {
+    if (Array.isArray(p.fine_perms)) fine = clean(p.fine_perms);
+    else if (target) fine = (await s.db.transaction((qq: any) => withPerms(qq, target))).fine;
+  }
+  const payload = Object.assign({}, p, { role, permissions: role === 'owner' ? [] : fineToLegacy(fine) });
+  delete payload.fine_perms;
+  const out: any = await s.run({ fn: 'adminApi', args: [body.args[0], 'saveUser', payload, body.args[3] || ''] });
+  const res = out && out.result;
+  if (res && res.ok && res.data && res.data.user_id && role !== 'owner') {
+    const before = target ? (await s.db.transaction((qq: any) => withPerms(qq, target))).fine : [];
+    await s.db.transaction((qq: any) => storePerms(qq, res.data.user_id, fine, st.name));
+    if (Array.isArray(p.fine_perms)) await audit(s.q, st, 'تعديل صلاحيات موظف', 'permissions', res.data.user_id,
+      { op: 'saveUser', username: p.username, added: fine.filter((k) => before.indexOf(k) < 0), removed: before.filter((k) => fine.indexOf(k) < 0) }).catch(() => {});
+  }
+  return out;
+}
 // ---------------- الطلبات ----------------
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -416,6 +451,53 @@ Deno.serve(async (req: Request) => {
       return json({ result: { ok: false, error: msg, code: 'SHOP_BLOCKED' } });
     }
     const s = services(t);
+    // ---------- بوابة الصلاحيات: كل عملية إدارية بتتفحص هنا من السيرفر قبل ما تتنفذ ----------
+    let st: any = null;
+    if (fn === 'adminApi' || fn === 'shopAdmin') {
+      const token = String(body?.args?.[0] || '');
+      const action = String(body?.args?.[1] || '');
+      if (!body.args || typeof body.args[2] !== 'object' || body.args[2] === null || Array.isArray(body.args[2])) { body.args = [token, action, {}, body?.args?.[3] || '']; }
+      const p: any = body.args[2];
+      const open = fn === 'adminApi' && ['login', 'logout', 'changePassword', 'links'].includes(action);
+      st = open ? null : await s.staff(token);
+      s.setCurrent(st);
+      if (!open && !st && fn === 'shopAdmin') return json({ result: { ok: false, error: 'SESSION_EXPIRED', code: 'SESSION_EXPIRED' } });
+      // refine أول (بيشيل من الإعدادات اللي متغيرتش)، وبعدين البوابة
+      const miss = (st ? await s.db.transaction((qq) => refine(qq, st, fn, action, p)) as string : '') || gate(st, fn, action, p);
+      if (miss) {
+        await audit(s.q, st, 'محاولة بدون صلاحية', fn, action, { op: action, need: miss }).catch(() => {});
+        return json({ result: { ok: false, error: deniedMsg(miss), code: 'PERM_DENIED', perm: miss } });
+      }
+      // ---- عمليات الصلاحيات نفسها ----
+      if (fn === 'shopAdmin' && action === 'myPerms') {
+        return json({ result: { ok: true, data: { perms: st.fine, owner: st.owner, role: st.role, must_change: st.must_change } } });
+      }
+      if (fn === 'shopAdmin' && ['permsData', 'permsSave', 'permsCopy', 'templateSave', 'templateDelete'].includes(action)) {
+        try {
+          const data: any = await s.db.transaction((qq) => permsAdmin(qq, st, action, p));
+          if (AUDIT_SHOP[action]) await audit(s.q, st, AUDIT_SHOP[action], 'permissions', p.user_id || p.from_user_id || p.id || '',
+            { op: action, name: p.name, to: p.to_user_ids || p.to_user_id, added: data.added, removed: data.removed, perms: action === 'templateSave' ? clean(p.perms) : undefined });
+          return json({ result: { ok: true, data } });
+        } catch (e) { return json({ result: { ok: false, error: e instanceof Error && /[؀-ۿ]/.test(e.message) ? e.message : ERR } }); }
+      }
+      // ---- حماية حسابات الموظفين: محدش يعدّل نفسه أو صاحب المحل أو يدّي صلاحية مش معاه ----
+      if (fn === 'adminApi' && (action === 'saveUser' || action === 'resetPassword') && st) {
+        try { await s.db.transaction((qq) => guardUserWrite(qq, st, action, p)); }
+        catch (e) { return json({ result: { ok: false, error: e instanceof Error ? e.message : ERR } }); }
+        if (action === 'saveUser') return json(await saveUserFine(s, st, body));
+      }
+      // ---- بعد التنفيذ: تقارير الموظفين بتظهر بس لصلاحيتها ----
+      if (fn === 'adminApi' && action === 'reports' && st && !st.can('reports.staff')) {
+        const out: any = await s.run(body);
+        if (out?.result?.ok && out.result.data && out.result.data.by_employee) out.result.data.by_employee = [];
+        return json(out);
+      }
+      if (fn === 'adminApi' && action === 'me') {
+        const out: any = await s.run(body);
+        if (out?.result?.ok && out.result.data?.user && st) { out.result.data.user.fine = st.fine; out.result.data.perm_catalog = CATALOG; }
+        return json(out);
+      }
+    }
     if (fn === 'shop' || fn === 'shopAdmin') {
       const out: any = await s.shop(body);
       // صفحة الترابيزة محتاجة اسم المحل واللوجو عشان تظهر بشكل المحل نفسه
@@ -429,6 +511,12 @@ Deno.serve(async (req: Request) => {
         const r: any[] = await s.db.transaction((q) => q(`select count(*)::int n from (select customer_id from mc_transactions where status <> 'void' and customer_id <> ''
           group by customer_id having count(*) >= 2 and max(created_at) > now() - interval '30 days') x`)) as any[];
         out.result.data.returning_30 = r[0] ? r[0].n : 0;
+      }
+      if (fn === 'shopAdmin' && st && AUDIT_SHOP[body.args[1]] && out?.result?.ok) {
+        const p: any = body.args[2] || {};
+        const keep: Record<string, unknown> = {};
+        ['status', 'reason', 'name', 'code', 'price', 'old_price', 'field', 'value', 'active', 'mode', 'invoice_no', 'kind', 'groups'].forEach((k) => { if (p[k] !== undefined) keep[k] = typeof p[k] === 'string' ? String(p[k]).slice(0, 200) : p[k]; });
+        await audit(s.q, st, AUDIT_SHOP[body.args[1]], 'shop', p.id || p.offer_id || p.session_id || p.table_id || '', Object.assign({ op: body.args[1] }, keep)).catch((e) => console.error('audit', e));
       }
       return json(out);
     }
