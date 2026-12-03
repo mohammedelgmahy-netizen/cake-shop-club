@@ -535,7 +535,7 @@ function boot() {
 var PAGES = [
   ['dashboard', 'لوحة المؤشرات', 'dashboard.view', '📊', '#1BA8A2'], ['reports', 'التقارير', ['reports.sales', 'reports.products', 'reports.customers'], '📈', '#2563EB'], ['sales', 'تسجيل بيع / استبدال', 'orders.create', '🧾', '#16A34A'], ['customers', 'العملاء', 'customers.view', '👥', '#2563EB'],
   ['offers', 'العروض', 'offers.view', '🎁', '#DB2777'], ['products', 'المنتجات', ['products.view', 'products.categories'], '🛍️', '#EA580C'], ['shoporders', 'طلبات المنتجات', 'orders.view', '📦', '#0D9488'], ['promos', 'أكواد الخصم', 'offers.view', '🏷️', '#D63F86'], ['tables', 'الترابيزات', ['tables.view', 'tables.manage', 'tables.qr'], '🍽️', '#B45309'], ['tableorders', 'طلبات الترابيزات', 'tables.orders', '🧾', '#7C3AED'], ['returns', 'المرتجعات', ['invoices.view', 'invoices.edit', 'invoices.delete'], '↩️', '#BE185D'], ['whatsapp', 'واتساب', 'customers.notify', '💬', '#059669'], ['birthdays', 'أعياد الميلاد', 'customers.notify', '🎂', '#E11D48'], ['ledger', 'سجل النقاط', 'customers.view', '⭐', '#D97706'],
-  ['settings', 'الإعدادات', ['settings.view', 'settings.edit', 'customers.loyalty_rules'], '⚙️', '#475569'], ['users', 'الموظفون', 'staff.manage', '🧑‍💼', '#D63F86'], ['perms', 'إدارة الصلاحيات', 'perms.manage', '🔐', '#7C3AED'], ['activity', 'سجل العمليات', 'audit.view', '📋', '#0F766E'], ['export', 'Export Data to Excel', 'data.export', '📗', '#16A34A'], ['backup', 'Backup & Restore', ['data.backup', 'data.wipe'], '🛡️', '#0F766E'], ['qr', 'QR المحل', null, '🔳', '#211020']
+  ['settings', 'الإعدادات', ['settings.view', 'settings.edit', 'customers.loyalty_rules'], '⚙️', '#475569'], ['users', 'الموظفون', 'staff.manage', '🧑‍💼', '#D63F86'], ['hr', 'الحضور والرواتب (HR)', ['hr.view', 'hr.attendance_edit', 'hr.settings', 'hr.salaries', 'hr.leaves', 'hr.advances', 'hr.payroll', 'hr.reports'], '🗂️', '#0E7490'], ['perms', 'إدارة الصلاحيات', 'perms.manage', '🔐', '#7C3AED'], ['activity', 'سجل العمليات', 'audit.view', '📋', '#0F766E'], ['export', 'Export Data to Excel', 'data.export', '📗', '#16A34A'], ['backup', 'Backup & Restore', ['data.backup', 'data.wipe'], '🛡️', '#0F766E'], ['mytime', 'حضوري وانصرافي', null, '⏱️', '#059669'], ['qr', 'QR المحل', null, '🔳', '#211020']
 ];
 function pageOk(p) {
   if (p[0] === 'birthdays' && !hasFeature('birthday')) return false;
@@ -560,6 +560,8 @@ function go(p, opt) {
      tableorders: function (v) { if (window.viewTableOrders) viewTableOrders(v); else v.innerHTML = '<div class="err">تعذر تحميل الصفحة، حدّث الصفحة</div>'; },
      returns: function (v) { if (window.viewReturns) viewReturns(v); else v.innerHTML = '<div class="err">تعذر تحميل الصفحة، حدّث الصفحة</div>'; },
      perms: function (v) { if (window.viewPerms) viewPerms(v); else v.innerHTML = '<div class="err">تعذر تحميل الصفحة، حدّث الصفحة</div>'; },
+     mytime: function (v) { if (window.viewMyTime) viewMyTime(v); else v.innerHTML = '<div class="err">تعذر تحميل الصفحة، حدّث الصفحة</div>'; },
+     hr: function (v) { if (window.viewHR) viewHR(v); else v.innerHTML = '<div class="err">تعذر تحميل الصفحة، حدّث الصفحة</div>'; },
      ledger: viewLedger, settings: viewSettings, users: viewUsers, activity: viewActivity, qr: viewQR }[p] || viewDashboard)(v);
 }
 
@@ -1881,6 +1883,7 @@ boot();
 <script src="reports-admin.js?v=11acedc486"></script>
 <script src="returns-admin.js?v=f791bdcbf2"></script>
 <script src="perms-admin.js?v=909364422c"></script>
+<script src="hr-admin.js?v=7f64d04cae"></script>
 <script>
 /* ================= اشتراك المحل في المنصة (يظهر بس للمحلات المشتركة، مش لـ Cake Shop الأصلي) ================= */
 (function () {
