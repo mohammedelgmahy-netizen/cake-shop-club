@@ -49,7 +49,7 @@
     var tiles = [['إجمالي الترابيزات', k.total], ['Available – متاحة', k.available], ['Occupied – مشغولة', k.occupied], ['طلبات داخل المحل', o.total],
       ['طلبات جديدة', o['new'], o['new'] > 0], ['قيد التحضير', o.preparing], ['جاهزة', o.ready], ['مبيعات Dine-in النهارده', money(k.sales_today)], ['إجمالي مبيعات Dine-in', money(k.sales_total)], ['محتاجة تدخل موظف', k.attention, k.attention > 0]];
     v.innerHTML = '<div class="card" style="margin-bottom:12px"><div class="row" style="align-items:center;margin-bottom:10px"><h2 style="flex:1;margin:0">🍽️ داشبورد الترابيزات</h2>' +
-      '<button class="btn ghost sm" id="tbOrders" type="button" style="flex:0 0 auto">🧾 طلبات الترابيزات</button>' + (can('settings') ? '<button class="btn sm" id="tbAdd" type="button" style="flex:0 0 auto">+ ترابيزة جديدة</button>' : '') + '</div>' +
+      (can('tables.orders') ? '<button class="btn ghost sm" id="tbOrders" type="button" style="flex:0 0 auto">🧾 طلبات الترابيزات</button>' : '') + (can('tables.manage') ? '<button class="btn sm" id="tbAdd" type="button" style="flex:0 0 auto">+ ترابيزة جديدة</button>' : '') + '</div>' +
       '<div class="tb-kpis">' + tiles.map(function (t) { return '<div' + (t[2] ? ' class="hot"' : '') + '><small>' + esc(t[0]) + '</small><b>' + (typeof t[1] === 'number' ? fmtNum(t[1]) : t[1]) + '</b></div>'; }).join('') + '</div>' +
       '<div class="tb-legend">' + ['available', 'occupied', 'pending', 'attention'].map(function (s) { return '<span>' + TST[s][0] + ' ' + TST[s][1] + '</span>'; }).join('') + '</div>' +
       (DATA.tables.length ? '<div class="tb-grid">' + DATA.tables.map(function (t, i) {
@@ -58,13 +58,13 @@
           '<small>🪑 ' + t.seats + ' مقاعد</small>' +
           (s ? '<small>🧾 ' + s.orders + ' طلب · ' + money(s.total) + '</small>' + (s.customer_name ? '<small>💳 ' + esc(s.customer_name) + '</small>' : '') : '') +
           (t.help.length ? '<small style="color:#B91C1C;font-weight:800">🙋 ' + t.help.map(function (h) { return esc(h.label); }).join('، ') + '</small>' : '') + '</button>';
-      }).join('') + '</div>' : '<div class="empty">لسه مفيش ترابيزات. ' + (can('settings') ? 'اضغط «+ ترابيزة جديدة».' : '') + '</div>') + '</div>' +
-      (can('settings') ? '<div class="card"><h2>⚙️ إدارة الترابيزات (Tables Management)</h2>' + (DATA.tables.map(function (t, i) {
+      }).join('') + '</div>' : '<div class="empty">لسه مفيش ترابيزات. ' + (can('tables.manage') ? 'اضغط «+ ترابيزة جديدة».' : '') + '</div>') + '</div>' +
+      (can(['tables.manage', 'tables.qr']) ? '<div class="card"><h2>⚙️ إدارة الترابيزات (Tables Management)</h2>' + (DATA.tables.map(function (t, i) {
         return '<div class="tb-row"><div><b>' + esc(t.name) + '</b> <span class="small muted">· ' + t.seats + ' مقاعد</span> ' + (t.active ? badge('مفعّلة', 'green') : badge('معطّلة', 'gray')) + '</div>' +
-          '<div class="toolbar"><button class="btn ghost sm" type="button" data-qr="' + i + '">🔳 QR</button><button class="btn ghost sm" type="button" data-ed="' + i + '">تعديل</button></div></div>';
+          '<div class="toolbar">' + (t.qr_key ? '<button class="btn ghost sm" type="button" data-qr="' + i + '">🔳 QR</button>' : '') + (can('tables.manage') ? '<button class="btn ghost sm" type="button" data-ed="' + i + '">تعديل</button>' : '') + '</div></div>';
       }).join('') || '<div class="empty">مفيش ترابيزات</div>') + '<button class="btn ghost sm" type="button" id="tbHist" style="margin-top:6px">📜 سجل الترابيزات اللي اتقفلت</button></div>'
         : '<div class="card"><button class="btn ghost sm" type="button" id="tbHist">📜 سجل الترابيزات اللي اتقفلت</button></div>');
-    $('#tbOrders').onclick = function () { go('tableorders'); };
+    if ($('#tbOrders')) $('#tbOrders').onclick = function () { go('tableorders'); };
     if ($('#tbAdd')) $('#tbAdd').onclick = function () { tableForm(null); };
     $('#tbHist').onclick = historyModal;
     $all('[data-t]', v).forEach(function (b) { b.onclick = function () { openTable(DATA.tables[+b.dataset.t]); }; });
@@ -126,7 +126,7 @@
   }
   function helpHtml(list) {
     return (list || []).filter(function (h) { return !h.status || h.status === 'open'; }).map(function (h) {
-      return '<div class="tb-help"><span>🙋 <b>' + esc(h.label) + '</b> · ' + esc(odt(h.created_at)) + '</span><button class="btn sm" type="button" data-hd="' + h.id + '" style="flex:0 0 auto">✓ تم</button></div>';
+      return '<div class="tb-help"><span>🙋 <b>' + esc(h.label) + '</b> · ' + esc(odt(h.created_at)) + '</span>' + (can('tables.orders') ? '<button class="btn sm" type="button" data-hd="' + h.id + '" style="flex:0 0 auto">✓ تم</button>' : '') + '</div>';
     }).join('');
   }
   function orderCard(o, withTable) {
@@ -135,7 +135,7 @@
       '<div class="it">' + itemsTxt(o) + '</div>' +
       (o.notes ? '<div class="small">📝 ' + esc(o.notes) + '</div>' : '') +
       '<div class="small">' + (o.product_discount > 0 ? 'خصم العروض − ' + money(o.product_discount) + ' · ' : '') + (o.birthday_discount > 0 ? '🎂 خصم عيد الميلاد − ' + money(o.birthday_discount) + ' · ' : '') + 'الإجمالي <b>' + money(o.total) + '</b></div>' +
-      ((o.next || []).length ? '<div class="tb-acts">' + o.next.map(function (s) { return '<button class="btn ' + (s === 'cancelled' ? 'ghost' : '') + ' sm" type="button" data-os="' + o.id + '|' + s + '"' + (s === 'cancelled' ? ' style="color:#DC2626"' : '') + '>' + esc(ST[s].split(' – ')[1] || ST[s]) + '</button>'; }).join('') + '</div>' : '') + '</div>';
+      ((o.next || []).length && can('tables.status') ? '<div class="tb-acts">' + o.next.map(function (s) { return '<button class="btn ' + (s === 'cancelled' ? 'ghost' : '') + ' sm" type="button" data-os="' + o.id + '|' + s + '"' + (s === 'cancelled' ? ' style="color:#DC2626"' : '') + '>' + esc(ST[s].split(' – ')[1] || ST[s]) + '</button>'; }).join('') + '</div>' : '') + '</div>';
   }
   function bindStatus(root, after) {
     $all('[data-os]', root).forEach(function (b) {
@@ -162,7 +162,7 @@
     box.innerHTML = helpHtml(d.help) +
       '<div class="small muted" style="margin-bottom:8px">جلسة #' + s.session_no + ' · اتفتحت ' + esc(odt(s.opened_at)) + '</div>' +
       '<div class="card" style="margin-bottom:10px"><b>💳 العميل:</b> ' + (s.customer_id ? esc(s.customer_name) + ' <span class="small muted">(' + esc(s.member_no) + ' · ' + esc(s.customer_phone) + ')</span>'
-        : '<span class="muted">مش مربوط بكارت</span><div class="row" style="margin-top:8px"><input id="tbQ" placeholder="رقم الموبايل أو رقم العضوية أو رابط الكارت"><button class="btn ghost sm" id="tbScan" type="button" style="flex:0 0 auto">📷 مسح QR الكارت</button><button class="btn sm" id="tbLink" type="button" style="flex:0 0 auto">ربط</button></div><div id="tbScanBox"></div><div id="tbLErr"></div>') + '</div>' +
+        : '<span class="muted">مش مربوط بكارت</span>' + (can(['tables.orders', 'tables.close']) ? '<div class="row" style="margin-top:8px"><input id="tbQ" placeholder="رقم الموبايل أو رقم العضوية أو رابط الكارت"><button class="btn ghost sm" id="tbScan" type="button" style="flex:0 0 auto">📷 مسح QR الكارت</button><button class="btn sm" id="tbLink" type="button" style="flex:0 0 auto">ربط</button></div><div id="tbScanBox"></div><div id="tbLErr"></div>' : '')) + '</div>' +
       '<h3 style="margin:6px 0">🧾 طلبات الترابيزة (' + d.orders.length + ')</h3>' + (d.orders.map(function (o) { return orderCard(o, false); }).join('') || '<div class="empty">لسه مفيش طلبات</div>') +
       '<div class="card tb-sum" style="margin-top:10px"><h3 style="margin:0 0 6px">💰 الحساب</h3>' +
         '<div><span>إجمالي المنتجات</span><span>' + money(tt.subtotal) + '</span></div>' +
@@ -170,7 +170,7 @@
         '<div class="fin"><span>الإجمالي المطلوب</span><span>' + money(tt.total) + '</span></div>' +
         '<div><span>نقاط العميل المكتسبة</span><span>' + (s.customer_id ? (tt.points === null || tt.points === undefined ? '—' : fmtNum(tt.points) + ' نقطة') : 'العميل مش مربوط بكارت') + '</span></div>' +
         '<label style="margin-top:8px">حالة الدفع</label><select id="tbPay"><option value="unpaid"' + (s.payment_status === 'paid' ? '' : ' selected') + '>غير مدفوع</option><option value="paid"' + (s.payment_status === 'paid' ? ' selected' : '') + '>مدفوع</option></select>' +
-        '<div id="tbCErr"></div><button class="btn" id="tbClose" type="button" style="margin-top:10px">✓ قفل الترابيزة وتسجيل الفاتورة</button></div>';
+        (can('tables.close') ? '<div id="tbCErr"></div><button class="btn" id="tbClose" type="button" style="margin-top:10px">✓ قفل الترابيزة وتسجيل الفاتورة</button>' : '') + '</div>';
     var after = function () { reloadTables().then(function () { OPEN = DATA.tables.filter(function (x) { return x.id === t.id; })[0] || t; loadTable(); }); };
     bindStatus(box, after);
     var link = function (q) {
@@ -182,7 +182,7 @@
       $('#tbLink').onclick = function () { link($('#tbQ').value.trim()); };
       $('#tbScan').onclick = function () { startScan($('#tbScanBox'), function (txt) { $('#tbQ').value = txt; link(txt); }); };
     }
-    $('#tbClose').onclick = function () {
+    if ($('#tbClose')) $('#tbClose').onclick = function () {
       var b = this; if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'اضغط تاني لتأكيد قفل الترابيزة'; return; }
       busy(b, true);
       sh('tableClose', { session_id: s.id, payment_status: $('#tbPay').value }).then(function (r) {
@@ -199,7 +199,7 @@
     sh('tableHistory').then(function (list) {
       $('#thBox').innerHTML = list.length ? '<div class="tblwrap"><table class="tbl"><tr><th>الجلسة</th><th>الترابيزة</th><th>اتقفلت</th><th>الطلبات</th><th>الإجمالي</th><th>الدفع</th><th>العميل</th><th>الفاتورة</th></tr>' + list.map(function (s) {
         return '<tr class="click" data-sid="' + esc(s.id) + '"><td>#' + s.session_no + '</td><td>' + esc(s.table_name) + '</td><td>' + esc(odt(s.closed_at)) + '</td><td>' + s.orders_count + '</td><td>' + money(s.total) + '</td><td>' + (s.payment_status === 'paid' ? badge('مدفوع', 'green') : badge('غير مدفوع', 'gray')) + '</td><td>' + esc(s.customer_name || '—') + '</td><td>' +
-          (s.invoice_no ? esc(s.invoice_no) + (s.points_awarded ? ' · ' + s.points_awarded + ' نقطة' : '') : s.invoice_status === 'failed' ? '<button class="btn ghost sm" type="button" data-ri="' + esc(s.id) + '">⚠️ إعادة المحاولة</button>' : '—') + '</td></tr>';
+          (s.invoice_no ? esc(s.invoice_no) + (s.points_awarded ? ' · ' + s.points_awarded + ' نقطة' : '') : s.invoice_status === 'failed' && can('tables.close') ? '<button class="btn ghost sm" type="button" data-ri="' + esc(s.id) + '">⚠️ إعادة المحاولة</button>' : '—') + '</td></tr>';
       }).join('') + '</table></div>' : '<div class="empty">لسه مفيش ترابيزات اتقفلت</div>';
       $all('[data-ri]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); busy(b, true); sh('tableRetryInvoice', { session_id: b.dataset.ri }).then(function () { toast('تم ✓'); historyModal(); }).catch(function (er) { busy(b, false); toast(er.message, true); }); }; });
       $all('[data-sid]').forEach(function (tr) { tr.onclick = function () { sessionModal(tr.dataset.sid); }; });

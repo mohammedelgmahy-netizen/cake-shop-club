@@ -45,7 +45,7 @@
     var cnt = {}; DATA.returns.forEach(function (r) { cnt[r.status] = (cnt[r.status] || 0) + 1; });
     var list = DATA.returns.filter(function (r) { return !F || r.status === F; });
     v.innerHTML = '<div class="card"><div class="row" style="align-items:center;margin-bottom:10px"><h2 style="flex:1;margin:0">↩️ المرتجعات وخصم النقاط</h2>' +
-      '<button class="btn sm" id="rtNew" type="button" style="flex:0 0 auto">+ مرتجع جديد</button></div>' +
+      (DATA.can_create !== false ? '<button class="btn sm" id="rtNew" type="button" style="flex:0 0 auto">+ مرتجع جديد</button>' : '') + '</div>' +
       '<p class="small muted" style="margin:0 0 10px">المرتجع بيتربط بالفاتورة الأصلية. «المسودة» مبتخصمش نقاط؛ النقاط بتتخصم بس لما المرتجع يتعتمد، وعلى المنتجات المرتجعة بس.' +
       (DATA.can_confirm ? '' : ' اعتماد المرتجع لصاحب المحل أو لموظف عنده صلاحية «إلغاء الفواتير».') + '</p>' +
       '<div class="rt-st"><button type="button" data-f=""' + (F ? '' : ' class="on"') + '>الكل (' + DATA.returns.length + ')</button>' +
@@ -55,7 +55,7 @@
         '<p class="small muted">بيحدد اللي يحصل لما النقاط المطلوب خصمها أكبر من رصيد العميل الحالي.</p>' +
         '<select id="rtMode">' + Object.keys(DATA.modes).map(function (k) { return '<option value="' + k + '"' + (k === DATA.mode ? ' selected' : '') + '>' + esc(DATA.modes[k]) + '</option>'; }).join('') + '</select>' +
         '<div style="height:8px"></div><button class="btn ghost sm" id="rtModeOk" type="button">حفظ</button></div>' : '');
-    $('#rtNew').onclick = function () { openNew(v, ''); };
+    if ($('#rtNew')) $('#rtNew').onclick = function () { openNew(v, ''); };
     $all('[data-f]', v).forEach(function (b) { b.onclick = function () { F = b.dataset.f; draw(v); }; });
     var mo = $('#rtModeOk');
     if (mo) mo.onclick = function () { busy(mo, true); sh('returnSettings', { mode: $('#rtMode').value }).then(function (r) { DATA.mode = r.mode; toast('تم الحفظ ✓'); }).catch(function (e) { toast(e.message, true); }).then(function () { busy(mo, false); }); };
@@ -144,8 +144,8 @@
         }).join('') + '</div>';
       }
       html += '<label style="margin-top:10px">سبب المرتجع *</label><input id="rtReason" maxlength="300" placeholder="مثلاً: المنتج وصل تالف">' +
-        '<div id="rtPrev"></div><div id="rtErr"></div><div class="rt-acts"><button type="button" class="btn ghost" id="rtDraft">حفظ كمسودة (من غير خصم)</button>' +
-        (DATA.can_confirm ? '<button type="button" class="btn" id="rtSaveOk">حفظ واعتماد المرتجع</button>' : '') + '</div>';
+        '<div id="rtPrev"></div><div id="rtErr"></div><div class="rt-acts">' + (DATA.can_create !== false ? '<button type="button" class="btn ghost" id="rtDraft">حفظ كمسودة (من غير خصم)</button>' : '') +
+        (DATA.can_confirm && DATA.can_create !== false ? '<button type="button" class="btn" id="rtSaveOk">حفظ واعتماد المرتجع</button>' : '') + '</div>';
     }
     if (d.history && d.history.length) html += '<h3 style="margin:16px 0 6px">مرتجعات الفاتورة دي</h3>' + d.history.map(rowHtml).join('');
     box.innerHTML = html;
@@ -188,7 +188,7 @@
       }).then(function () { closeModal(); F = ''; return reload(v); })
         .catch(function (e) { $('#rtErr').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; busy(btn, false); });
     };
-    $('#rtDraft').onclick = function () { save($('#rtDraft'), false); };
+    if ($('#rtDraft')) $('#rtDraft').onclick = function () { save($('#rtDraft'), false); };
     var so = $('#rtSaveOk');
     if (so) so.onclick = function () { twice(so, function () { so.innerHTML = so.dataset.orig; save(so, true); }); };
   }

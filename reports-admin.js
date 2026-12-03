@@ -138,7 +138,7 @@
         }).join('') + '</div>';
       };
       var tops = (c.top_active || []).slice(0, 5);
-      v.innerHTML = '<div class="db-head"><h1>📊 لوحة المؤشرات</h1>' + (isOwner() ? '<div class="acts"><button class="btn sm" type="button" id="dbEx">📗 Export Data to Excel</button><button class="btn ghost sm" type="button" id="dbBk">🛡️ Backup & Restore</button></div>' : '') + '</div>' +
+      v.innerHTML = '<div class="db-head"><h1>📊 لوحة المؤشرات</h1>' + (can(['data.export', 'data.backup', 'data.wipe']) ? '<div class="acts">' + (can('data.export') ? '<button class="btn sm" type="button" id="dbEx">📗 Export Data to Excel</button>' : '') + (can(['data.backup', 'data.wipe']) ? '<button class="btn ghost sm" type="button" id="dbBk">🛡️ Backup & Restore</button>' : '') + '</div>' : '') + '</div>' +
         '<div class="db-sec"><h2>💰 Sales Overview – المبيعات</h2><small>الشهر ده من ' + esc(fmtDate(s.month_start + 'T12:00:00', 'ar')) + '</small></div>' +
         '<div class="db-k five">' +
           card('hero', 'مبيعات النهارده', money(S.today), fmtNum(S.today_count) + ' فاتورة', rep({ range: 'today', label: 'مبيعات النهارده' })) +
@@ -198,6 +198,9 @@
     var f = { range: GO_OPT.range === undefined ? 'month' : GO_OPT.range, from: GO_OPT.from || '', to: GO_OPT.to || '', inv: '', item: GO_OPT.item || '', code: '', cat: '', cust: '', type: '', st: 'completed', sort: 'date' };
     if (f.range) { var x0 = rangeDates(f.range); f.from = x0.from; f.to = x0.to; }
     var rows = [], cats = [];
+    // الأرباح والتكاليف: عمودين زيادة لصلاحية reports.profit بس (السيرفر مبيبعتهمش لغيرها)
+    var PROFIT = can('reports.profit');
+    var COLS = PROFIT ? RI_COLS.concat([['cost', 'التكلفة', 'n'], ['profit', 'الربح', 'n']]) : RI_COLS;
     var opt = function (list, cur) { return list.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); };
     v.innerHTML = '<div class="card"><h2>' + r.ic + ' ' + esc(r.t) + '</h2><p class="small muted" style="margin-top:-4px">' + esc(r.d) + '</p>' +
       '<div class="rep-ranges" id="riR">' + REP_RANGES.map(function (x) { return '<button type="button" class="chip" data-r="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
@@ -239,23 +242,26 @@
       list.forEach(function (x) { inv[x.invoice_no] = 1; if (x.type !== 'store') items[x.item_name] = 1; sum.total += x.total; sum.qty += x.qty; sum.disc += x.discount; sum.net += x.net; });
       $('#riSum').innerHTML = '<div class="ri-k"><div><small>إجمالي المبيعات</small><b>' + money(sum.total) + '</b></div><div><small>عدد الفواتير</small><b>' + fmtNum(Object.keys(inv).length) + '</b></div>' +
         '<div><small>إجمالي الكميات المباعة</small><b>' + fmtNum(sum.qty) + '</b></div><div><small>عدد الأصناف المختلفة</small><b>' + fmtNum(Object.keys(items).length) + '</b></div>' +
-        '<div><small>إجمالي الخصومات</small><b>' + money(sum.disc) + '</b></div><div class="net"><small>صافي المبيعات</small><b>' + money(sum.net) + '</b></div></div>';
+        '<div><small>إجمالي الخصومات</small><b>' + money(sum.disc) + '</b></div><div class="net"><small>صافي المبيعات</small><b>' + money(sum.net) + '</b></div>' +
+        (PROFIT ? (function () { var c = 0, pr = 0, n = 0; list.forEach(function (x) { if (x.cost !== null && x.cost !== undefined) { c += x.cost; pr += x.profit; n++; } });
+          return '<div><small>التكلفة (' + fmtNum(n) + ' سطر ليه سعر تكلفة)</small><b>' + money(c) + '</b></div><div class="net"><small>الربح</small><b>' + money(pr) + '</b></div>'; })() : '') + '</div>';
       var box = $('#riBox');
       box.innerHTML = '<div class="card"><div class="toolbar" style="margin-bottom:6px"><span class="small muted" style="flex:1">عدد السطور: ' + fmtNum(list.length) + (list.length !== rows.length ? ' من ' + fmtNum(rows.length) : '') + '</span>' +
-        (isOwner() ? '<button class="btn ghost sm" id="riXl" type="button">📗 تنزيل Excel</button>' : '') + '</div>' +
-        (list.length ? '<div class="tblwrap"><table class="tbl"><tr>' + RI_COLS.map(function (c) { return '<th>' + c[1] + '</th>'; }).join('') + '</tr>' +
+        (can('reports.export') ? '<button class="btn ghost sm" id="riXl" type="button">📗 تنزيل Excel</button>' : '') + '</div>' +
+        (list.length ? '<div class="tblwrap"><table class="tbl"><tr>' + COLS.map(function (c) { return '<th>' + c[1] + '</th>'; }).join('') + '</tr>' +
           list.slice(0, 1500).map(function (x) {
             return '<tr' + (x.customer_id ? ' class="click" data-cid="' + esc(x.customer_id) + '"' : '') + '><td class="code">' + esc(x.invoice_no) + '</td><td>' + d(x.created_at, 1) + '</td><td>' + esc(x.customer_name || '—') + '</td><td class="code">' + esc(x.item_code || '—') + '</td>' +
               '<td>' + esc(x.item_name) + '</td><td>' + esc(x.category || '—') + '</td><td>' + fmtNum(x.qty) + '</td><td>' + (x.type === 'store' ? '—' : money(x.unit_price)) + '</td><td>' + money(x.total) + '</td>' +
-              '<td>' + (x.discount ? '<span class="neg">' + money(x.discount) + '</span>' : '0') + '</td><td><b>' + money(x.net) + '</b></td><td>' + esc(TYPE_L[x.type] || x.type) + '</td><td>' + esc(ITEM_ST[x.status] || x.status) + '</td></tr>';
+              '<td>' + (x.discount ? '<span class="neg">' + money(x.discount) + '</span>' : '0') + '</td><td><b>' + money(x.net) + '</b></td><td>' + esc(TYPE_L[x.type] || x.type) + '</td><td>' + esc(ITEM_ST[x.status] || x.status) + '</td>' +
+              (PROFIT ? '<td>' + (x.cost === null || x.cost === undefined ? '—' : money(x.cost)) + '</td><td>' + (x.profit === null || x.profit === undefined ? '—' : '<b>' + money(x.profit) + '</b>') + '</td>' : '') + '</tr>';
           }).join('') +
-          '<tr class="tot"><td><b>الإجمالي</b></td><td></td><td></td><td></td><td></td><td></td><td><b>' + fmtNum(sum.qty) + '</b></td><td></td><td><b>' + money(sum.total) + '</b></td><td><b>' + money(sum.disc) + '</b></td><td><b>' + money(sum.net) + '</b></td><td></td><td></td></tr>' +
+          '<tr class="tot"><td><b>الإجمالي</b></td><td></td><td></td><td></td><td></td><td></td><td><b>' + fmtNum(sum.qty) + '</b></td><td></td><td><b>' + money(sum.total) + '</b></td><td><b>' + money(sum.disc) + '</b></td><td><b>' + money(sum.net) + '</b></td><td></td><td></td>' + (PROFIT ? '<td></td><td></td>' : '') + '</tr>' +
           '</table></div>' + (list.length > 1500 ? '<div class="small muted" style="margin-top:6px">معروض أول 1500 سطر. نزّل Excel عشان تشوف الكل.</div>' : '') : '<div class="empty">مفيش مبيعات بالفلاتر دي</div>') + '</div>';
       $all('#riBox [data-cid]').forEach(function (tr) { tr.onclick = function () { openCustomer(tr.dataset.cid); }; });
       if ($('#riXl')) $('#riXl').onclick = function () {
         var b = this; busy(b, true);
-        xlsxDownload([{ name: 'Sales Details', cols: RI_COLS.map(function (c) { return c[1]; }), types: RI_COLS.map(function (c) { return c[2] === 'n' ? 'n' : 's'; }),
-          rows: list.map(function (x) { return RI_COLS.map(function (c) { var val = x[c[0]]; if (c[0] === 'created_at') return val ? fmtDate(val, 'ar', 1) : ''; if (c[0] === 'type') return TYPE_L[val] || val; if (c[0] === 'status') return ITEM_ST[val] || val; return val; }); }) }],
+        xlsxDownload([{ name: 'Sales Details', cols: COLS.map(function (c) { return c[1]; }), types: COLS.map(function (c) { return c[2] === 'n' ? 'n' : 's'; }),
+          rows: list.map(function (x) { return COLS.map(function (c) { var val = x[c[0]]; if (c[0] === 'created_at') return val ? fmtDate(val, 'ar', 1) : ''; if (c[0] === 'type') return TYPE_L[val] || val; if (c[0] === 'status') return ITEM_ST[val] || val; return val; }); }) }],
           'cake-shop-sales-items-' + (f.from || 'all') + (f.to ? '_' + f.to : '') + '.xlsx').then(function () { toast('تم تنزيل الملف ✓'); }).catch(function (e) { toast(e.message, true); }).then(function () { busy(b, false); });
       };
     };
@@ -286,7 +292,7 @@
     ['tables', 'Tables', 'الترابيزات'], ['sessions', 'Dine-in Sessions', 'جلسات الترابيزات والدفع', 1], ['branches', 'Branches', 'الفروع'], ['employees', 'Employees', 'الموظفين'], ['tiers', 'Tiers', 'مستويات العملاء']
   ];
   window.viewExport = function (v) {
-    if (!isOwner()) { v.innerHTML = '<div class="err">تصدير البيانات لصاحب المحل بس</div>'; return; }
+    if (!can('data.export')) { v.innerHTML = '<div class="err">ليس لديك صلاحية: تصدير البيانات</div>'; return; }
     var f = { range: 'all', from: '', to: '' };
     v.innerHTML = '<div class="card"><h2>📗 Export Data to Excel</h2><p class="small muted" style="margin-top:-4px">اختار تقرير معين أو كل بيانات النظام. كل نوع بيانات بيتحط في Sheet لوحده، بفلاتر جاهزة. التصدير مش بيغيّر أي حاجة في البيانات. ملف Excel مش بديل عن النسخة الاحتياطية الكاملة.</p>' +
       '<div class="toolbar" style="margin:6px 0 0"><button class="btn ghost sm" type="button" id="exAll">✔️ اختار الكل</button><button class="btn ghost sm" type="button" id="exNone">مسح الاختيار</button></div>' +
@@ -322,7 +328,7 @@
     ['points', 'نقاط العملاء', 'حركة النقاط والأرصدة ترجع صفر'], ['customers', 'العملاء', 'العملاء ونقاطهم وأعياد ميلادهم وواتساب'], ['activity', 'سجل العمليات', '']
   ];
   window.viewBackup = function (v) {
-    if (!isOwner()) { v.innerHTML = '<div class="err">النسخ الاحتياطي لصاحب المحل بس</div>'; return; }
+    if (!can(['data.backup', 'data.wipe'])) { v.innerHTML = '<div class="err">ليس لديك صلاحية: النسخ الاحتياطي والاسترجاع</div>'; return; }
     v.innerHTML = '<div class="card"><h2>🛡️ Backup & Restore</h2><p class="small muted" style="margin-top:-4px">نسخة كاملة من كل بيانات النظام: العملاء، المنتجات والأقسام، الطلبات، الفواتير، النقاط، العروض وأكواد الخصم، الإعدادات، الترابيزات، والموظفين. اعمل نسخة قبل أي تحديث كبير.</p>' +
       '<div class="bk-info" id="bkInfo"><div><small>آخر Backup</small><b>…</b></div><div><small>حجمها</small><b>…</b></div></div>' +
       '<label>ملاحظة (اختياري)</label><input id="bkNote" maxlength="200" placeholder="مثلاً: قبل تحديث النظام">' +
@@ -336,7 +342,12 @@
       '<div class="bk-warn">⚠️ المسح نهائي ومينفعش يرجع غير من نسخة احتياطية. اعمل Backup الأول من فوق.</div>' +
       '<label style="margin-top:10px">للتأكيد اكتب كلمة: مسح</label><input id="wpConf" autocomplete="off">' +
       '<button class="btn danger" type="button" id="wpGo" style="margin-top:8px;width:100%" disabled>🗑️ مسح البيانات المختارة</button><div id="wpMsg" style="margin-top:8px"></div></div>';
+    // الأقسام حسب الصلاحية: النسخ الاحتياطي والاسترجاع، ومسح البيانات التشغيلية
+    var BK = can('data.backup'), WP = can('data.wipe');
+    if (!BK) ['#bkGo', '#bkHist', '#bkFile'].forEach(function (q) { var e = $(q); if (e && e.closest('.card')) e.closest('.card').remove(); });
+    if (!WP) { var w = $('#wpGo'); if (w && w.closest('.card')) w.closest('.card').remove(); }
     var info = function () {
+      if (!BK) return;
       sh('backupInfo').then(function (rows) {
         var last = rows.filter(function (x) { return x.kind === 'backup'; })[0];
         $('#bkInfo').innerHTML = '<div><small>آخر Backup</small><b>' + (last ? d(last.created_at, 1) : 'لسه مفيش') + '</b></div><div><small>حجمها</small><b>' + (last ? sizeTxt(last.size_bytes) : '—') + '</b></div>';
@@ -345,7 +356,7 @@
         }).join('') + '</table></div>' : '<div class="empty">لسه ما اتعملش أي Backup</div>';
       }).catch(function (e) { $('#bkHist').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; });
     };
-    $('#bkGo').onclick = function () {
+    if (BK) $('#bkGo').onclick = function () {
       var b = this; busy(b, true);
       sh('backupCreate', { note: $('#bkNote').value.trim() }).then(function (bk) {
         var txt = JSON.stringify(bk);
@@ -357,7 +368,7 @@
         toast('تم إنشاء النسخة وتنزيلها ✓'); $('#bkNote').value = ''; info();
       }).catch(function (e) { toast(e.message, true); }).then(function () { busy(b, false); });
     };
-    $('#bkFile').onchange = function () {
+    if (BK) $('#bkFile').onchange = function () {
       var file = this.files && this.files[0], box = $('#bkRs');
       if (!file) { box.innerHTML = ''; return; }
       var rd = new FileReader();
@@ -395,8 +406,8 @@
     };
     var wpSel = function () { return $all('#wpSets input').filter(function (i) { return i.checked; }).map(function (i) { return i.value; }); };
     var wpCheck = function () { $('#wpGo').disabled = !(wpSel().length && $('#wpConf').value.trim() === 'مسح'); };
-    $('#wpConf').oninput = wpCheck; $all('#wpSets input').forEach(function (i) { i.onchange = wpCheck; });
-    $('#wpGo').onclick = function () {
+    if (WP) $('#wpConf').oninput = wpCheck; $all('#wpSets input').forEach(function (i) { i.onchange = wpCheck; });
+    if (WP) $('#wpGo').onclick = function () {
       var sets = wpSel(), names = WIPE.filter(function (x) { return sets.indexOf(x[0]) >= 0; }).map(function (x) { return x[1]; }).join('، ');
       if (!window.confirm('متأكد؟ هيتمسح نهائياً: ' + names)) return;
       var b = this; busy(b, true);

@@ -158,10 +158,12 @@
   function reload() { return sh('list').then(function (r) { SD = fixSD(r); var v = $('#viewIn'); if (v && CUR === 'products') draw(v); }); }
 
   function draw(v) {
+    // التبويبات حسب الصلاحية: المنتجات (عرض المنتجات) والأقسام (إدارة التصنيفات)
+    if (!can('products.view')) TAB = 'cats'; else if (!can('products.categories')) TAB = 'products';
     v.innerHTML = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">🛍️ المنتجات — تصفح منتجاتنا</h2></div>' +
       '<p class="muted small" style="margin:0 0 10px">أي تعديل هنا بيظهر للعملاء في «تصفح منتجاتنا» على طول.</p>' +
-      '<div class="sp-tabs"><button type="button" data-t="products" class="' + (TAB === 'products' ? 'on' : '') + '">المنتجات (' + SD.products.length + ')</button>' +
-      '<button type="button" data-t="cats" class="' + (TAB === 'cats' ? 'on' : '') + '">الأقسام (' + SD.categories.length + ')</button></div><div id="spBody"></div></div>';
+      '<div class="sp-tabs">' + (can('products.view') ? '<button type="button" data-t="products" class="' + (TAB === 'products' ? 'on' : '') + '">المنتجات (' + SD.products.length + ')</button>' : '') +
+      (can('products.categories') ? '<button type="button" data-t="cats" class="' + (TAB === 'cats' ? 'on' : '') + '">الأقسام (' + SD.categories.length + ')</button>' : '') + '</div><div id="spBody"></div></div>';
     $all('.sp-tabs button', v).forEach(function (b) { b.onclick = function () { TAB = b.dataset.t; draw(v); }; });
     if (TAB === 'cats') drawCats($('#spBody')); else drawProducts($('#spBody'));
   }
@@ -170,14 +172,14 @@
   function drawProducts(el) {
     el.innerHTML = '<div class="row" style="flex-wrap:wrap;margin-bottom:10px"><input id="spQ" placeholder="🔍 بحث باسم المنتج أو الكود" value="' + esc(F.q) + '" style="flex:2;min-width:180px">' +
       '<select id="spCat" style="flex:1;min-width:140px"><option value="">كل الأقسام</option>' + SD.categories.map(function (c) { return '<option value="' + esc(c.id) + '"' + (F.cat === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>' +
-      '<button class="btn sm" id="spNew" type="button" style="flex:0 0 auto">+ منتج جديد</button><button class="btn ghost sm" id="spMoves" type="button" style="flex:0 0 auto">📒 حركات المخزون</button></div>' +
+      (can('products.add') ? '<button class="btn sm" id="spNew" type="button" style="flex:0 0 auto">+ منتج جديد</button>' : '') + (can('products.stock') ? '<button class="btn ghost sm" id="spMoves" type="button" style="flex:0 0 auto">📒 حركات المخزون</button>' : '') + '</div>' +
       (function () { var c = { ok: 0, low: 0, out: 0 }; SD.products.forEach(function (p) { c[pState(p).k]++; });
         return '<div class="so-st" id="spSt"><button type="button" data-ps=""' + (F.st ? '' : ' class="on"') + '>الكل (' + SD.products.length + ')</button><button type="button" data-ps="ok"' + (F.st === 'ok' ? ' class="on"' : '') + '>🟢 متوفر (' + c.ok + ')</button>' +
           '<button type="button" data-ps="low"' + (F.st === 'low' ? ' class="on"' : '') + '>🟡 مخزون منخفض (' + c.low + ')</button><button type="button" data-ps="out"' + (F.st === 'out' ? ' class="on"' : '') + '>🔴 غير متوفر (' + c.out + ')</button></div>'; })() +
       '<div id="spList" class="sp-list"></div>';
     $all('#spSt button', el).forEach(function (b) { b.onclick = function () { F.st = b.dataset.ps; drawProducts(el); }; });
-    $('#spNew').onclick = function () { productForm(null); };
-    $('#spMoves').onclick = function () { stockMoves(null); };
+    if ($('#spNew')) $('#spNew').onclick = function () { productForm(null); };
+    if ($('#spMoves')) $('#spMoves').onclick = function () { stockMoves(null); };
     $('#spQ').oninput = function () { F.q = this.value; list(); };
     $('#spCat').onchange = function () { F.cat = this.value; list(); };
     list();
@@ -194,9 +196,9 @@
         (off ? '<s>' + money(p.old_price) + '</s><span class="badge red">-' + off + '%</span>' : '') + (p.hidden ? '<span class="badge gray">مخفي</span>' : '') + (p.price_display === 'ask' ? '<span class="badge gray">💬 اسأل عن السعر</span>' : '') + '</div>' +
         (function () { var ps = pState(p), t = stockSum(p); return '<div class="m" style="margin-top:6px"><span class="sp-stock ' + ps.k + '">' + ps.t + '</span>' + (p.track_stock ? '<span class="muted small">متاح ' + t.available + ' · فعلي ' + t.physical + ' · محجوز ' + t.reserved + '</span>' : '') + '</div>' +
           (ps.k === 'low' && ps.low.length ? '<div class="m" style="color:#92400E">⚠️ ' + esc(ps.low.slice(0, 4).join(' · ')) + (ps.low.length > 4 ? ' …' : '') + '</div>' : ''); })() +
-        '<div class="m" style="margin-top:6px"><label class="sp-tg"><input type="checkbox" data-av="' + esc(p.id) + '"' + (p.available ? ' checked' : '') + '>متوفر</label>' +
-        '<label class="sp-tg"><input type="checkbox" data-vis="' + esc(p.id) + '"' + (p.hidden ? '' : ' checked') + '>ظاهر للعملاء</label></div></div>' +
-        '<div class="sp-acts"><button class="btn sm sp-edit" type="button" data-ed="' + esc(p.id) + '">✏️ تعديل</button></div></div>';
+        '<div class="m" style="margin-top:6px"><label class="sp-tg"><input type="checkbox" data-av="' + esc(p.id) + '"' + (p.available ? ' checked' : '') + (can('products.edit') ? '' : ' disabled') + '>متوفر</label>' +
+        '<label class="sp-tg"><input type="checkbox" data-vis="' + esc(p.id) + '"' + (p.hidden ? '' : ' checked') + (can('products.edit') ? '' : ' disabled') + '>ظاهر للعملاء</label></div></div>' +
+        '<div class="sp-acts"><button class="btn sm sp-edit" type="button" data-ed="' + esc(p.id) + '">' + (can(['products.edit', 'products.price', 'products.stock', 'products.code', 'products.code_edit', 'products.delete']) ? '✏️ تعديل' : '👁️ عرض') + '</button></div></div>';
     }).join('');
     $all('[data-open]', box).forEach(function (row) {
       row.onclick = function (e) { if (e.target.closest('label,input')) return; productForm(SD.products.filter(function (p) { return p.id === row.dataset.open; })[0]); };
@@ -240,14 +242,19 @@
     p = p || { name: '', code: '', category_id: F.cat || '', description: '', price: '', old_price: '', available: true, hidden: false, images: [], specs: [], colors: [], variants: [] };
     var ST = {}; (p.stock || []).forEach(function (s) { ST[s.key] = { physical: Number(s.physical), reserved: Number(s.reserved), orig: Number(s.physical) }; });
     var IM = (p.images || []).slice(), SP = (p.specs || []).map(function (s) { return [s[0], s[1]]; }), CO = (p.colors || []).map(function (c) { return { n: c.n, c: c.c, i: c.i || '' }; });
-    var body = modal(isNew ? 'منتج جديد' : 'تعديل المنتج',
+    // الصلاحيات لكل جزء في الفورم (والسيرفر بيفحص كل حقل اتغير)
+    var PF = { edit: isNew ? can('products.add') : can('products.edit'), code: p.code ? can('products.code_edit') : can('products.code'), price: can('products.price'),
+      stock: can('products.stock'), cost: can('reports.profit') && can('products.price'), del: can('products.delete') };
+    PF.any = isNew ? can('products.add') : (PF.edit || PF.code || PF.price || PF.stock || PF.cost);
+    var body = modal(isNew ? 'منتج جديد' : (PF.any ? 'تعديل المنتج' : 'عرض المنتج'),
       '<label>اسم المنتج *</label><input id="pfName" value="' + esc(p.name) + '" maxlength="150">' +
       '<label>كود المنتج <span class="muted small">(اختياري، للبحث وللطلبات)</span></label><input id="pfCode" value="' + esc(p.code || '') + '" maxlength="40" style="direction:ltr">' +
       '<label>القسم</label><select id="pfCat"><option value="">بدون قسم</option>' + SD.categories.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === p.category_id ? ' selected' : '') + '>' + esc((c.icon ? c.icon + ' ' : '') + c.name) + (c.hidden ? ' (مخفي)' : '') + '</option>'; }).join('') + '</select>' +
       '<label>صور المنتج <span class="muted small">(أول صورة هي الصورة الرئيسية)</span></label><div class="sp-imgs" id="pfImgs"></div>' +
       '<label>السعر والخصم</label><div class="sp-pricebox"><div class="row"><div><label>سعر البيع *</label><input id="pfPrice" inputmode="decimal" value="' + esc(p.price === '' ? '' : Number(p.price)) + '"></div>' +
       '<div><label>السعر قبل الخصم</label><input id="pfOld" inputmode="decimal" placeholder="سيبه فاضي لو مفيش خصم" value="' + esc(Number(p.old_price) ? Number(p.old_price) : '') + '"></div>' +
-      '<div style="flex:0 0 90px"><label>الخصم %</label><input id="pfPct" inputmode="decimal" placeholder="0"></div></div><div class="sp-prev" id="pfPrev"></div></div>' +
+      '<div style="flex:0 0 90px"><label>الخصم %</label><input id="pfPct" inputmode="decimal" placeholder="0"></div></div><div class="sp-prev" id="pfPrev"></div>' +
+      (can('reports.profit') ? '<div class="row"><div><label>سعر التكلفة <span class="muted small">(للأرباح والتكاليف، مبيظهرش للعميل)</span></label><input id="pfCost" inputmode="decimal" placeholder="اختياري" value="' + esc(p.cost_price === null || p.cost_price === undefined ? '' : Number(p.cost_price)) + '"></div></div>' : '') + '</div>' +
       '<label>طريقة عرض السعر للعميل</label><select id="pfPd"><option value="show"' + (p.price_display === 'ask' ? '' : ' selected') + '>إظهار السعر (Show Price)</option>' +
       '<option value="ask"' + (p.price_display === 'ask' ? ' selected' : '') + '>اسأل عن السعر (Ask Price)</option></select>' +
       '<p class="muted small" style="margin:4px 0 0">«اسأل عن السعر» بيخفي السعر عن العميل في التصفح وصفحة المنتج ويظهر له زر واتساب للاستفسار. المنتج بيفضل يتضاف للسلة ويتشري عادي بسعر البيع اللي فوق، وتوفره بيتحدد من «متوفر في المحل» والمخزون بس.</p>' +
@@ -264,8 +271,8 @@
       '<label>المخزون</label><label class="check"><input type="checkbox" id="pfTrack"' + (p.track_stock ? ' checked' : '') + '><span>تتبع الكمية في المخزون <span class="muted small">(الطلب بيحجز الكمية، والإلغاء بيرجعها، والإتمام بيخصمها)</span></span></label>' +
       '<div id="pfLowW"><label>حد التنبيه للمخزون المنخفض <span class="muted small">(لما المتاح من أي نكهة/حجم يوصل للرقم ده أو أقل، المنتج يتعلّم «مخزون منخفض»)</span></label><input id="pfLow" type="number" min="0" step="1" inputmode="numeric" value="' + (p.low_stock_at === undefined || p.low_stock_at === null ? 3 : Number(p.low_stock_at)) + '" style="max-width:140px"></div>' +
       '<div id="pfStock"></div>' +
-      '<div id="pfErr"></div><div class="row" style="margin-top:14px"><button class="btn" id="pfSave" type="button">حفظ المنتج</button>' +
-      (isNew ? '' : '<button class="btn ghost" id="pfDel" type="button" style="flex:0 0 auto;color:#DC2626">مسح</button>') + '</div>', true);
+      '<div id="pfErr"></div><div class="row" style="margin-top:14px">' + (PF.any ? '<button class="btn" id="pfSave" type="button">حفظ المنتج</button>' : '') +
+      (isNew || !PF.del ? '' : '<button class="btn ghost" id="pfDel" type="button" style="flex:0 0 auto;color:#DC2626">مسح</button>') + '</div>', true);
 
     function drawImgs() {
       if ($('#pfColors')) setTimeout(drawColors, 0);
@@ -325,11 +332,11 @@
       var keys = stockKeys();
       box.innerHTML = '<div class="stk"><table><tr><th>' + (keys.length > 1 ? 'النكهة / الحجم' : 'المنتج') + '</th><th>الكمية الفعلية</th><th>محجوز في طلبات</th><th>المتاح للبيع</th></tr>' + keys.map(function (k) {
         var s = ST[k] || { physical: 0, reserved: 0 }, av = Math.max(0, Number(s.physical) - Number(s.reserved));
-        return '<tr><td>' + esc(klabel(k)) + '</td><td><input type="number" min="0" step="1" inputmode="numeric" data-sq="' + esc(k) + '" value="' + Number(s.physical) + '"></td>' +
+        return '<tr><td>' + esc(klabel(k)) + '</td><td><input type="number" min="0" step="1" inputmode="numeric" data-sq="' + esc(k) + '" value="' + Number(s.physical) + '"' + (can('products.stock') ? '' : ' disabled') + '></td>' +
           '<td>' + Number(s.reserved) + '</td><td class="' + (av > 0 ? 'avk' : 'av0') + '" data-sa="' + esc(k) + '">' + av + '</td></tr>';
       }).join('') + '</table></div><p class="muted small" style="margin:6px 0 0">المتاح = الفعلي − المحجوز. السلة مش بتحجز حاجة، الحجز بيحصل بس لما العميل يأكد الطلب.</p>' +
-        '<input id="pfStNote" placeholder="سبب تعديل الكمية (اختياري)، مثلاً: جرد / إنتاج جديد" style="margin-top:6px">' +
-        (p.id ? '<button class="btn ghost sm" type="button" id="pfMoves" style="margin-top:6px">📒 سجل حركات المخزون للمنتج ده</button><div id="pfMvBox" style="margin-top:6px"></div>' : '');
+        (can('products.stock') ? '<input id="pfStNote" placeholder="سبب تعديل الكمية (اختياري)، مثلاً: جرد / إنتاج جديد" style="margin-top:6px">' : '') +
+        (p.id && can('products.stock') ? '<button class="btn ghost sm" type="button" id="pfMoves" style="margin-top:6px">📒 سجل حركات المخزون للمنتج ده</button><div id="pfMvBox" style="margin-top:6px"></div>' : '');
       $all('[data-sq]', box).forEach(function (inp) {
         inp.oninput = function () {
           var k = inp.dataset.sq; ST[k] = ST[k] || { physical: 0, reserved: 0, orig: 0 }; ST[k].physical = Math.max(0, Math.floor(numVal(inp)) || 0);
@@ -364,9 +371,17 @@
       });
     }
     drawRules(); $('#pfCat').addEventListener('change', drawRules);
+    function lockForm() {
+      var off = function (ids, on) { ids.forEach(function (id) { var e = $('#' + id); if (e) e.disabled = !on; }); };
+      off(['pfName', 'pfCat', 'pfAv', 'pfVis', 'pfDesc', 'pfVar', 'pfPts', 'pfGen', 'pfSpec', 'pfSpecAdd', 'pfColAdd'], PF.edit);
+      ['pfImgs', 'pfSpecs', 'pfColors'].forEach(function (id) { var e = $('#' + id); if (e && !PF.edit) { e.style.pointerEvents = 'none'; e.style.opacity = '.6'; $all('input,select,button', e).forEach(function (x) { x.disabled = true; }); } });
+      off(['pfCode'], PF.code); off(['pfPrice', 'pfOld', 'pfPct', 'pfPd'], PF.price); off(['pfCost'], PF.cost);
+      off(['pfTrack', 'pfLow', 'pfStNote'], PF.stock); $all('[data-sq]', body).forEach(function (x) { x.disabled = !PF.stock; });
+    }
+    lockForm(); $('#pfCat').addEventListener('change', lockForm); $('#pfTrack').addEventListener('change', lockForm);
     $('#pfSpecAdd').onclick = function () { SP.push(['', '']); drawSpecs(); var a = $all('[data-sk]', body); a[a.length - 1].focus(); };
     $('#pfColAdd').onclick = function () { CO.push({ n: '', c: '#000000' }); drawColors(); var a = $all('[data-cn]', body); a[a.length - 1].focus(); };
-    $('#pfSave').onclick = function () {
+    if ($('#pfSave')) $('#pfSave').onclick = function () {
       var btn = this; $('#pfErr').innerHTML = '';
       var payload = {
         id: p.id || '', name: $('#pfName').value, code: $('#pfCode').value, category_id: $('#pfCat').value, description: $('#pfDesc').value,
@@ -378,13 +393,14 @@
         stock: $('#pfTrack').checked ? stockKeys().map(function (k) { return { key: k, physical: ST[k] ? ST[k].physical : 0 }; }) : [],
         stock_note: $('#pfStNote') ? $('#pfStNote').value : ''
       };
+      if (PF.cost && $('#pfCost')) payload.cost_price = $('#pfCost').value.trim() === '' ? '' : numVal($('#pfCost'));
       if (!String(payload.name).trim()) { $('#pfErr').innerHTML = '<div class="err">اكتب اسم المنتج</div>'; return; }
       if (!$('#pfPrice').value.trim() || isNaN(payload.price)) { $('#pfErr').innerHTML = '<div class="err">اكتب سعر البيع</div>'; return; }
       busy(btn, true);
       sh('saveProduct', payload).then(function () { closeModal(); toast('تم حفظ المنتج ✓'); return reload(); })
         .catch(function (e) { $('#pfErr').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }).then(function () { busy(btn, false); });
     };
-    if (!isNew) $('#pfDel').onclick = function () {
+    if ($('#pfDel')) $('#pfDel').onclick = function () {
       var b = this;
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'متأكد؟ اضغط تاني'; setTimeout(function () { if (b.isConnected) { b.dataset.sure = ''; b.textContent = 'مسح'; } }, 4000); return; }
       busy(b, true);
@@ -491,13 +507,13 @@
   }
   function drawOrders(v) {
     var cnt = {}; ORD.forEach(function (o) { cnt[o.status] = (cnt[o.status] || 0) + 1; });
-    v.innerHTML = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">📦 طلبات المنتجات</h2><button class="btn ghost sm" type="button" id="soSet">⚙️ التوصيل</button><button class="btn ghost sm" type="button" id="soRef">⟳ تحديث</button></div>' +
+    v.innerHTML = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">📦 طلبات المنتجات</h2>' + (can(['settings.view', 'settings.edit']) ? '<button class="btn ghost sm" type="button" id="soSet">⚙️ التوصيل</button>' : '') + '<button class="btn ghost sm" type="button" id="soRef">⟳ تحديث</button></div>' +
       '<div class="so-st" id="soSt"><button type="button" data-st=""' + (OF.st ? '' : ' class="on"') + '>الكل (' + ORD.length + ')</button>' +
       ST_ORDER.map(function (s) { return '<button type="button" data-st="' + s + '"' + (OF.st === s ? ' class="on"' : '') + '>' + ST_AR[s] + ' (' + (cnt[s] || 0) + ')</button>'; }).join('') + '</div>' +
       '<div class="so-filters"><input id="soQ" placeholder="🔍 رقم الطلب أو اسم العميل أو الموبايل" value="' + esc(OF.q) + '" style="flex-basis:100%">' +
       '<div><label style="margin:0 0 4px">من تاريخ</label><input type="date" id="soFrom" value="' + esc(OF.from) + '"></div><div><label style="margin:0 0 4px">إلى تاريخ</label><input type="date" id="soTo" value="' + esc(OF.to) + '"></div></div>' +
       '<div class="so-sum" id="soSum"></div><div id="soList" class="sp-list"></div></div>';
-    $('#soSet').onclick = deliverySettings;
+    if ($('#soSet')) $('#soSet').onclick = deliverySettings;
     $('#soRef').onclick = function () { loading($('#soList')); reloadOrders(); };
     $all('#soSt button', v).forEach(function (b) { b.onclick = function () { OF.st = b.dataset.st; drawOrders(v); }; });
     $('#soQ').oninput = function () { OF.q = this.value; listOrders(); };
@@ -537,6 +553,8 @@
   }
   function orderDetails(id) {
     var o = ORD.filter(function (x) { return x.id === id; })[0]; if (!o) return;
+    // الحالات المتاحة حسب الصلاحية: الرفض/الإلغاء → إلغاء الطلبات، الإتمام → إصدار الفواتير، الباقي → تغيير الحالة
+    var stOk = function (s) { return s === 'rejected' || s === 'cancelled' ? can('orders.cancel') : s === 'completed' ? can('orders.status') && can('invoices.issue') : can('orders.status'); };
     var r = function (k, val) { return '<div class="r"><span>' + k + '</span><span>' + val + '</span></div>'; };
     var shop = (PS && (PS.shop_name || PS.program_name)) || 'كيك شوب';
     var msg = 'أهلاً ' + o.customer_name + ' 👋\nبخصوص طلبك رقم #' + o.order_no + ' (' + o.product_name + ') من ' + shop + ':\nحالة الطلب: ' + (ST_AR[o.status] || o.status);
@@ -563,15 +581,15 @@
       (o.stock_state && o.stock_state !== 'none' ? '<div class="so-det">' + r('📦 المخزون', { reserved: 'الكمية محجوزة للطلب', released: 'الحجز اتفك ورجع للمتاح', deducted: 'اتخصم نهائي من المخزون' }[o.stock_state] || '') + '</div>' : '') +
       // فاتورة المبيعات للطلب بتتعمل تلقائياً لما الطلب يبقى «تم إتمام الطلب» (رقمها ON-<رقم الطلب>) ومعاها نقاط العميل
       '<h3 style="margin:16px 0 4px">🧾 فاتورة الطلب ونقاط العميل</h3>' + (o.invoice_no
-        ? '<div class="so-det">' + r('رقم الفاتورة', '<b>' + esc(o.invoice_no) + '</b> ✓') + r('النقاط اللي اتضافت للعميل', '<b>' + (o.points_awarded || 0) + '</b> نقطة') + (o.invoice_at ? r('وقت الفاتورة', esc(odt(o.invoice_at))) : '') + '</div>' + '<button type="button" class="btn ghost sm" id="soRet" style="margin-top:6px">↩️ تسجيل مرتجع من الطلب ده</button>'
+        ? '<div class="so-det">' + r('رقم الفاتورة', '<b>' + esc(o.invoice_no) + '</b> ✓') + r('النقاط اللي اتضافت للعميل', '<b>' + (o.points_awarded || 0) + '</b> نقطة') + (o.invoice_at ? r('وقت الفاتورة', esc(odt(o.invoice_at))) : '') + '</div>' + (can('invoices.edit') ? '<button type="button" class="btn ghost sm" id="soRet" style="margin-top:6px">↩️ تسجيل مرتجع من الطلب ده</button>' : '')
         : o.status === 'completed'
           ? (o.invoice_status === 'failed' ? '<div class="err">⚠️ الفاتورة متعملتش: ' + esc(o.invoice_error || 'خطأ غير معروف') + '</div>' : '<p class="muted small" style="margin:0 0 6px">الفاتورة لسه متعملتش.</p>') +
-            '<div id="soInvErr"></div><button type="button" class="btn sm" id="soInv">🔁 ' + (o.invoice_status === 'failed' ? 'إعادة المحاولة' : 'اعمل الفاتورة دلوقتي') + ' (' + money(Number(o.total) - Number(o.shipping || 0)) + ')</button>'
+            '<div id="soInvErr"></div>' + (can('invoices.issue') ? '<button type="button" class="btn sm" id="soInv">🔁 ' + (o.invoice_status === 'failed' ? 'إعادة المحاولة' : 'اعمل الفاتورة دلوقتي') + ' (' + money(Number(o.total) - Number(o.shipping || 0)) + ')</button>' : '')
           : '<p class="muted small" style="margin:0">الفاتورة ونقاط العميل بيتعملوا تلقائياً أول ما الطلب يبقى «تم إتمام الطلب» (مرة واحدة بس).</p>') +
-      '<h3 style="margin:16px 0 4px">ملاحظات داخلية <small style="color:#937189;font-weight:600">(مش بتظهر للعميل)</small></h3><textarea id="soNotes" rows="2" maxlength="1000">' + esc(o.admin_notes || '') + '</textarea>' +
-      '<div style="height:6px"></div><button type="button" class="btn ghost sm" id="soNotesOk">حفظ الملاحظات</button>' +
-      '<h3 style="margin:16px 0 4px">تغيير حالة الطلب</h3>' + ((o.next || []).length
-        ? '<p class="muted small" style="margin:0">الحالة الحالية: ' + stB(o.status) + ' — اختار الخطوة الجاية:</p><div class="so-sts">' + o.next.map(function (s) { return '<button type="button" data-s="' + s + '"' + (s === 'rejected' || s === 'cancelled' ? ' style="color:#B91C1C"' : '') + '>' + (s === 'rejected' || s === 'cancelled' ? '✕ ' : '← ') + ST_AR[s] + '</button>'; }).join('') + '</div>'
+      '<h3 style="margin:16px 0 4px">ملاحظات داخلية <small style="color:#937189;font-weight:600">(مش بتظهر للعميل)</small></h3><textarea id="soNotes" rows="2" maxlength="1000"' + (can('orders.edit') ? '' : ' readonly') + '>' + esc(o.admin_notes || '') + '</textarea>' +
+      (can('orders.edit') ? '<div style="height:6px"></div><button type="button" class="btn ghost sm" id="soNotesOk">حفظ الملاحظات</button>' : '') +
+      '<h3 style="margin:16px 0 4px">تغيير حالة الطلب</h3>' + ((o.next || []).filter(stOk).length
+        ? '<p class="muted small" style="margin:0">الحالة الحالية: ' + stB(o.status) + ' — اختار الخطوة الجاية:</p><div class="so-sts">' + o.next.filter(stOk).map(function (s) { return '<button type="button" data-s="' + s + '"' + (s === 'rejected' || s === 'cancelled' ? ' style="color:#B91C1C"' : '') + '>' + (s === 'rejected' || s === 'cancelled' ? '✕ ' : '← ') + ST_AR[s] + '</button>'; }).join('') + '</div>'
         : '<p class="muted small" style="margin:0">' + stB(o.status) + ' دي حالة نهائية، الطلب مينفعش يتغير.</p>') +
       '<div id="soRej" class="hidden"><label id="soRejL">سبب الرفض (هيظهر للعميل) *</label><input id="soReason" maxlength="300" placeholder="مثلاً: المنتج خلص من المخزن"><div style="height:8px"></div><button type="button" class="btn" id="soRejOk" style="background:#DC2626">تأكيد الرفض</button></div>' +
       (o.can_override ? '<details style="margin-top:10px"><summary class="muted small" style="cursor:pointer">🛠️ تصحيح استثنائي (لصاحب المحل بس)</summary><div style="padding-top:6px"><p class="muted small" style="margin:0 0 6px">استخدمه بس لتصحيح غلطة. التغيير بيتسجل في سجل الطلب باسمك والسبب. المخزون بيتظبط تلقائياً' + (o.invoice_no ? '، لكن الفاتورة ' + esc(o.invoice_no) + ' مش هتتلغي تلقائياً (لو محتاج تلغيها الغيها من المبيعات)' : '') + '.</p>' +
@@ -588,7 +606,7 @@
         .then(function (res) { toast('تم عمل الفاتورة ' + res.invoice_no + ' ✓' + (res.points ? ' · +' + res.points + ' نقطة للعميل' : '')); refreshBell(); return reloadOrders(o.id); })
         .catch(function (e) { $('#soInvErr').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; busy(ib, false); });
     };
-    $('#soNotesOk').onclick = function () {
+    if ($('#soNotesOk')) $('#soNotesOk').onclick = function () {
       var btn = this; busy(btn, true);
       sh('saveOrderNotes', { id: o.id, notes: $('#soNotes').value }).then(function () { o.admin_notes = $('#soNotes').value; toast('تم حفظ الملاحظات ✓'); })
         .catch(function (e) { toast(e.message, true); }).then(function () { busy(btn, false); });
@@ -628,8 +646,8 @@
       $('#dsBox').innerHTML = '<p class="small muted" style="margin-top:0">الاستلام من الفرع متاح دايماً. لو فعّلت التوصيل، العميل هيقدر يختاره في إتمام الشراء ويكتب عنوانه.</p>' +
         '<label class="sp-tg" style="font-size:14px;color:#211020"><input type="checkbox" id="dsOn"' + (st.delivery_enabled ? ' checked' : '') + '> التوصيل متاح</label>' +
         '<label>مصاريف التوصيل (' + esc(PS.currency || 'ج.م') + ')</label><input id="dsFee" inputmode="decimal" value="' + (st.delivery_fee || '') + '" placeholder="0 = مجاناً">' +
-        '<div id="dsErr"></div><div style="height:10px"></div><button type="button" class="btn" id="dsSave">حفظ</button>';
-      $('#dsSave').onclick = function () {
+        '<div id="dsErr"></div><div style="height:10px"></div>' + (can('settings.edit') ? '<button type="button" class="btn" id="dsSave">حفظ</button>' : '');
+      if ($('#dsSave')) $('#dsSave').onclick = function () {
         var btn = this; busy(btn, true);
         sh('saveShopSettings', { delivery_enabled: $('#dsOn').checked, delivery_fee: numVal($('#dsFee')) }).then(function () { closeModal(); toast('تم الحفظ ✓'); })
           .catch(function (e) { $('#dsErr').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; busy(btn, false); });
@@ -653,10 +671,10 @@
   };
   function reloadPromos() { return sh('promos').then(function (r) { PM = r; var v = $('#viewIn'); if (v && CUR === 'promos') drawPromos(v); }); }
   function drawPromos(v) {
-    v.innerHTML = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">🏷️ أكواد الخصم</h2><button class="btn sm" type="button" id="pmNew">+ كود جديد</button></div>' +
+    v.innerHTML = '<div class="card"><div class="toolbar"><h2 style="margin:0;flex:1">🏷️ أكواد الخصم</h2>' + (can('offers.add') ? '<button class="btn sm" type="button" id="pmNew">+ كود جديد</button>' : '') + '</div>' +
       '<p class="small muted" style="margin-top:0">أكواد خصم للشراء أونلاين من «تصفح منتجاتنا». العميل بيكتب الكود في السلة أو في إتمام الشراء.</p>' +
       '<input id="pmQ" placeholder="🔍 ابحث بالكود" value="' + esc(PMF.q) + '" style="margin-bottom:10px"><div id="pmList" class="sp-list"></div></div>';
-    $('#pmNew').onclick = function () { promoForm(null); };
+    if ($('#pmNew')) $('#pmNew').onclick = function () { promoForm(null); };
     $('#pmQ').oninput = function () { PMF.q = this.value; listPromos(); };
     listPromos();
   }
@@ -670,11 +688,19 @@
         '<div class="ln">خصم <b>' + pmDisc(p) + '</b>' + (p.min_order > 0 ? ' · الحد الأدنى للطلب ' + money(p.min_order) : '') + (scoped ? ' · على منتجات/أقسام معينة' : ' · على إجمالي الطلب') + '</div>' +
         '<div class="ln mu">استُخدم ' + p.uses + (p.max_uses > 0 ? ' من ' + p.max_uses : '') + ' مرة · إجمالي الخصومات ' + money(p.total_discount) +
         (p.starts_on || p.ends_on ? ' · ' + (p.starts_on ? 'من ' + p.starts_on + ' ' : '') + (p.ends_on ? 'لحد ' + p.ends_on : '') : '') + '</div>' +
-        '<div class="ln" style="margin-top:8px;display:flex;gap:8px;align-items:center"><label class="sp-tg"><input type="checkbox" data-act="' + esc(p.id) + '"' + (p.active ? ' checked' : '') + '> مفعّل</label>' +
-        '<span style="flex:1"></span><button type="button" class="btn sm sp-edit">✏️ تعديل</button></div></div>';
+        '<div class="ln" style="margin-top:8px;display:flex;gap:8px;align-items:center"><label class="sp-tg"><input type="checkbox" data-act="' + esc(p.id) + '"' + (p.active ? ' checked' : '') + (can('offers.toggle') ? '' : ' disabled') + '> مفعّل</label>' +
+        '<span style="flex:1"></span>' + (can('offers.delete') ? '<button type="button" class="btn ghost sm" data-pmdel="' + esc(p.id) + '" style="color:#DC2626">حذف</button>' : '') +
+        '<button type="button" class="btn sm sp-edit">' + (can(['offers.edit', 'offers.discount', 'offers.toggle']) ? '✏️ تعديل' : '👁️ عرض') + '</button></div></div>';
     }).join('');
     $all('[data-pm]', box).forEach(function (el) {
-      el.onclick = function (e) { if (e.target.closest('label,input')) return; promoForm(PM.filter(function (p) { return p.id === el.dataset.pm; })[0]); };
+      el.onclick = function (e) { if (e.target.closest('label,input,[data-pmdel]')) return; promoForm(PM.filter(function (p) { return p.id === el.dataset.pm; })[0]); };
+    });
+    $all('[data-pmdel]', box).forEach(function (b) {
+      b.onclick = function () {
+        if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'متأكد؟'; return; }
+        busy(b, true);
+        sh('deletePromo', { id: b.dataset.pmdel }).then(function () { toast('تم حذف الكود'); return reloadPromos(); }).catch(function (e) { busy(b, false); toast(e.message, true); });
+      };
     });
     $all('[data-act]', box).forEach(function (cb) {
       cb.onchange = function () {
@@ -689,6 +715,8 @@
     var PIDS = (p.product_ids || []).slice(), CIDS = (p.category_ids || []).slice();
     var scoped = PIDS.length || CIDS.length;
     var nv = function (x) { return x ? esc(x) : ''; };
+    var PMP = isNew ? { edit: can('offers.add'), disc: can('offers.add'), tog: can('offers.add') } : { edit: can('offers.edit'), disc: can('offers.discount'), tog: can('offers.toggle') };
+    PMP.any = PMP.edit || PMP.disc || PMP.tog;
     var body = modal(isNew ? 'كود خصم جديد' : 'تعديل الكود ' + p.code,
       (isNew ? '' : '<div class="pm-stats"><div><small>عدد مرات الاستخدام</small><b>' + p.uses + '</b></div><div><small>إجمالي الخصومات من الكود</small><b>' + money(p.total_discount) + '</b></div></div>') +
       '<label>الكود *</label><input id="pmCode" value="' + nv(p.code) + '" placeholder="مثلاً: SWEET10" maxlength="30" style="direction:ltr;text-align:left;text-transform:uppercase">' +
@@ -708,12 +736,17 @@
       }).join('') + (SD.products.length ? '' : '<div class="small muted">مفيش منتجات لسه</div>') + '</div></div>' +
       '<label class="sp-tg" style="margin-top:14px;font-size:13.5px;color:#211020"><input type="checkbox" id="pmStack"' + (p.stackable ? ' checked' : '') + '> ينفع يتجمع مع خصومات المنتجات (المنتجات اللي عليها خصم)</label>' +
       '<label class="sp-tg" style="margin-top:10px;font-size:13.5px;color:#211020"><input type="checkbox" id="pmAct"' + (p.active ? ' checked' : '') + '> الكود مفعّل</label>' +
-      '<div id="pmErr"></div><div style="height:12px"></div><button type="button" class="btn" id="pmSave">حفظ</button>', true);
+      '<div id="pmErr"></div><div style="height:12px"></div>' + (PMP.any ? '<button type="button" class="btn" id="pmSave">حفظ</button>' : ''), true);
+    // قفل الحقول حسب الصلاحية: قيم الخصم → التحكم في نسب الخصم، التفعيل → تفعيل/إيقاف، الباقي → تعديل
+    ['pmCode', 'pmMin', 'pmFrom', 'pmTo', 'pmUses', 'pmPer', 'pmScope', 'pmStack', 'pmPQ'].forEach(function (id) { var e = $('#' + id); if (e) e.disabled = !PMP.edit; });
+    $all('[data-cid],[data-pid]', body).forEach(function (x) { x.disabled = !PMP.edit; });
+    ['pmKind', 'pmVal', 'pmMax'].forEach(function (id) { var e = $('#' + id); if (e) e.disabled = !PMP.disc; });
+    if ($('#pmAct')) $('#pmAct').disabled = !PMP.tog;
     function kind() { $('#pmMaxW').style.visibility = $('#pmKind').value === 'percent' ? '' : 'hidden'; }
     kind(); $('#pmKind').onchange = kind;
     $('#pmScope').onchange = function () { $('#pmScopeBox').classList.toggle('hidden', this.value !== 'some'); };
     $('#pmPQ').oninput = function () { var q = this.value.trim().toLowerCase(); $all('#pmProds [data-pn]', body).forEach(function (l) { l.style.display = !q || l.dataset.pn.indexOf(q) >= 0 ? '' : 'none'; }); };
-    $('#pmSave').onclick = function () {
+    if ($('#pmSave')) $('#pmSave').onclick = function () {
       var btn = this, some = $('#pmScope').value === 'some';
       var cids = some ? $all('[data-cid]', body).filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.cid; }) : [];
       var pids = some ? $all('[data-pid]', body).filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.pid; }) : [];
@@ -731,7 +764,7 @@
   /* ---------------- إشعارات الإدارة 🔔 ----------------
    * جرس فوق في الشريط: عدد غير المقروء، وملخص الطلبات، وكل إشعار بيفتح الطلب بتاعه. */
   var NT = { unread: -1, data: null, timer: 0 };
-  function bellOk() { try { return typeof SESSION !== 'undefined' && SESSION && typeof can === 'function' && can('settings'); } catch (e) { return false; } }
+  function bellOk() { try { return typeof SESSION !== 'undefined' && SESSION && typeof can === 'function' && can('orders.view'); } catch (e) { return false; } }
   function ensureBell() {
     var tb = document.querySelector('#appView .topbar') || document.querySelector('.topbar');
     if (!tb || $('#ntBell')) return !!$('#ntBell');
