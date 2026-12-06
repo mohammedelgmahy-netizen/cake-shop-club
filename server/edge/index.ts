@@ -9,10 +9,10 @@
 import postgres from 'npm:postgres@3.4.5';
 import * as crypto from 'node:crypto';
 import { Buffer } from 'node:buffer';
-import { handle } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@73d72a0e2aaa7a9e57768a113594b367ebfecd49/server/bundle.js';
-import { handleShop } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@73d72a0e2aaa7a9e57768a113594b367ebfecd49/server/shop.js';
-import { gate, refine, deniedMsg, staffFromToken, withPerms, storePerms, permsAdmin, guardUserWrite, audit, fineToLegacy, clean, AUDIT_SHOP, CATALOG } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@73d72a0e2aaa7a9e57768a113594b367ebfecd49/server/perms.js';
-import { hrAdmin, hrError, HR_ACTIONS, HR_AUDIT } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@73d72a0e2aaa7a9e57768a113594b367ebfecd49/server/hr.js';
+import { handle } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@7f88db9e858fd7c4a4c295af43f7fd932676558b/server/bundle.js';
+import { handleShop } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@7f88db9e858fd7c4a4c295af43f7fd932676558b/server/shop.js';
+import { gate, refine, deniedMsg, staffFromToken, withPerms, storePerms, permsAdmin, guardUserWrite, audit, fineToLegacy, clean, AUDIT_SHOP, CATALOG } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@7f88db9e858fd7c4a4c295af43f7fd932676558b/server/perms.js';
+import { hrAdmin, hrError, HR_ACTIONS, HR_AUDIT } from 'https://cdn.jsdelivr.net/gh/mohammedelgmahy-netizen/cake-shop-club@7f88db9e858fd7c4a4c295af43f7fd932676558b/server/hr.js';
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3, idle_timeout: 60 });
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
