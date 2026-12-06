@@ -115,7 +115,8 @@ const PRODUCT_COLS = 'id, code, category_id, name, description, price, old_price
 const STOCK_AVAIL = `case when p.track_stock then (select coalesce(json_object_agg(s.key, greatest(s.physical - s.reserved, 0)), '{}'::json) from cakeshop.mc_shop_stock s where s.product_id = p.id) end as stock`;
 const STOCK_FULL = `(select coalesce(json_agg(json_build_object('key', s.key, 'physical', s.physical, 'reserved', s.reserved, 'available', greatest(s.physical - s.reserved, 0)) order by s.key), '[]'::json) from cakeshop.mc_shop_stock s where s.product_id = p.id) as stock`;
 export const stockKey = (color, variant) => T(color) + '|' + T(variant);
-const CATEGORY_COLS = 'id, name, icon, image, sort, hidden, points_enabled, general_offers, special_offers';
+const SECTIONS = ['drink', 'dessert']; // القسمين الرئيسيين للمنيو (server/shop-sections.sql)
+const CATEGORY_COLS = 'id, name, icon, image, sort, hidden, points_enabled, general_offers, special_offers, section';
 // إعداد المنتج ليه الأولوية: نعم / لا، و«حسب القسم» ياخد إعداد القسم
 export const ruleOf = (mode, catVal) => (mode === 'yes' ? true : mode === 'no' ? false : catVal !== false);
 const RULE_COLS = `coalesce((select k.points_enabled from cakeshop.mc_shop_categories k where k.id = p.category_id), true) as c_points,
@@ -868,14 +869,18 @@ export async function handleShop(body, ctx) {
       if (image && !IMG_URL.test(image)) return bad('رابط صورة غير صحيح');
       const dup = await sql.unsafe('select id from cakeshop.mc_shop_categories where lower(name) = lower($1) and id::text <> $2', [name, T(p.id)]);
       if (dup.length) return bad('فيه قسم بنفس الاسم');
+      // القسم الرئيسي (Drink / Dessert): بيتغيّر بس لو اتبعت، علشان زرار «ظاهر» وأي نداء قديم ميمسحوش
+      const hasSec = Object.prototype.hasOwnProperty.call(p, 'section');
+      const section = T(p.section) || null;
+      if (section && !SECTIONS.includes(section)) return bad('القسم الرئيسي لازم يكون Drink أو Dessert');
       if (p.id) {
         if (!UUID.test(T(p.id))) return bad('القسم غير موجود');
-        const r = await sql.unsafe('update cakeshop.mc_shop_categories set name=$1, icon=$2, image=$3, hidden=$4, points_enabled=coalesce($6, points_enabled), general_offers=coalesce($7, general_offers), special_offers=coalesce($8, special_offers), updated_at=now() where id=$5 returning id', [name, icon, image, !!p.hidden, T(p.id), ...['points_enabled', 'general_offers', 'special_offers'].map((k) => (typeof p[k] === 'boolean' ? p[k] : null))]);
+        const r = await sql.unsafe('update cakeshop.mc_shop_categories set name=$1, icon=$2, image=$3, hidden=$4, points_enabled=coalesce($6, points_enabled), general_offers=coalesce($7, general_offers), special_offers=coalesce($8, special_offers), section=case when $9::boolean then $10::text else section end, updated_at=now() where id=$5 returning id', [name, icon, image, !!p.hidden, T(p.id), ...['points_enabled', 'general_offers', 'special_offers'].map((k) => (typeof p[k] === 'boolean' ? p[k] : null)), hasSec, section]);
         if (!r.length) return bad('القسم غير موجود');
         return ok({ id: r[0].id });
       }
-      const r = await sql.unsafe(`insert into cakeshop.mc_shop_categories (name, icon, image, hidden, sort, points_enabled, general_offers, special_offers)
-        values ($1, $2, $3, $4, (select coalesce(max(sort), 0) + 1 from cakeshop.mc_shop_categories), $5, $6, $7) returning id`, [name, icon, image, !!p.hidden, p.points_enabled !== false, p.general_offers !== false, p.special_offers !== false]);
+      const r = await sql.unsafe(`insert into cakeshop.mc_shop_categories (name, icon, image, hidden, sort, points_enabled, general_offers, special_offers, section)
+        values ($1, $2, $3, $4, (select coalesce(max(sort), 0) + 1 from cakeshop.mc_shop_categories), $5, $6, $7, $8) returning id`, [name, icon, image, !!p.hidden, p.points_enabled !== false, p.general_offers !== false, p.special_offers !== false, section]);
       return ok({ id: r[0].id });
     }
 
@@ -1472,7 +1477,7 @@ const EXPORT_SETS = {
   details: { name: 'Sales Details', dated: true, lines: true, cols: [['Invoice Number', 'invoice_no', 's'], ['Invoice Date', 'created_at', 'd'], ['Customer Name', 'customer_name'], ['Item Code', 'item_code', 's'], ['Item Name', 'item_name'], ['Category', 'category'], ['Quantity', 'qty', 'n'], ['Unit Price', 'unit_price', 'n'], ['Total Item Value', 'total', 'n'], ['Discount', 'discount', 'n'], ['Net Amount', 'net', 'n'], ['Order Type', 'type_l'], ['Invoice Status', 'status_l']] },
   products: { name: 'Products', cols: [['Item Code', 'code', 's'], ['Item Name', 'name'], ['Category', 'cat'], ['Price', 'price', 'n'], ['Old Price', 'old_price', 'n'], ['Available', 'available', 'b'], ['Hidden', 'hidden', 'b'], ['Track Stock', 'track_stock', 'b'], ['Stock', 'stock', 'n'], ['Points', 'points_mode'], ['General Offers', 'general_offers_mode'], ['Special Offers', 'special_offers_mode'], ['Description', 'description'], ['Product ID', 'id', 's'], ['Created At', 'created_at', 'd']],
     q: () => `select p.*, c.name as cat, (select sum(s.physical) from cakeshop.mc_shop_stock s where s.product_id = p.id) as stock from cakeshop.mc_shop_products p left join cakeshop.mc_shop_categories c on c.id = p.category_id order by c.sort, p.name` },
-  categories: { name: 'Product Categories', cols: [['Category', 'name'], ['Icon', 'icon'], ['Sort', 'sort', 'n'], ['Hidden', 'hidden', 'b'], ['Points Enabled', 'points_enabled', 'b'], ['General Offers', 'general_offers', 'b'], ['Special Offers', 'special_offers', 'b'], ['Products Count', 'n', 'n'], ['Category ID', 'id', 's']],
+  categories: { name: 'Product Categories', cols: [['Category', 'name'], ['Icon', 'icon'], ['Sort', 'sort', 'n'], ['Hidden', 'hidden', 'b'], ['Points Enabled', 'points_enabled', 'b'], ['General Offers', 'general_offers', 'b'], ['Special Offers', 'special_offers', 'b'], ['Section', 'section'], ['Products Count', 'n', 'n'], ['Category ID', 'id', 's']],
     q: () => `select c.*, (select count(*) from cakeshop.mc_shop_products p where p.category_id = c.id) as n from cakeshop.mc_shop_categories c order by c.sort, c.name` },
   customers: { name: 'Customers', cols: [['Member No', 'member_no', 's'], ['Name', 'name'], ['Phone', 'phone', 's'], ['Status', 'status'], ['Tier', 'tier'], ['Birthdate', 'birthdate', 's'], ['Branch', 'branch_id', 's'], ['WhatsApp Opt-in', 'wa_opt_in', 'b'], ['Points Balance', 'points_balance', 'n'], ['Lifetime Points', 'lifetime_points', 'n'], ['Total Spent', 'total_spent', 'n'], ['Purchases', 'purchases_count', 'n'], ['Last Purchase', 'last_purchase_at', 'd'], ['Registered At', 'created_at', 'd'], ['Notes', 'notes'], ['Customer ID', 'customer_id', 's']],
     q: () => `select * from cakeshop.mc_customers order by created_at` },
