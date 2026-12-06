@@ -43,6 +43,16 @@ button{font:inherit;color:inherit}
 .cat{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;font-weight:700;cursor:pointer;white-space:nowrap}
 .cat.on{background:var(--brand);color:#150912;border-color:var(--brand)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.secs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sec{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:170px;border-radius:20px;border:1px solid rgba(94,224,219,.35);padding:16px 10px;cursor:pointer;color:#fff;font:inherit;text-align:center;background:radial-gradient(120% 140% at 0% 0%,rgba(94,224,219,.38),transparent 60%),linear-gradient(135deg,#12434A,#2A1440)}
+.sec.dessert{border-color:rgba(236,91,156,.45);background:radial-gradient(120% 140% at 100% 0%,rgba(236,91,156,.5),transparent 60%),linear-gradient(135deg,#4A1238,#2A1440)}
+.sec .si{font-size:52px;line-height:1.1}.sec b{font-size:22px;font-weight:800;font-family:Inter,Cairo,sans-serif}.sec span{font-size:13px;color:#FBCFE3}.sec small{font-size:12px;color:var(--brand);font-weight:700}
+.sec.other{grid-column:1/-1;min-height:0;flex-direction:row;gap:12px;background:var(--surface);border-color:var(--line);color:var(--text)}.sec.other .si{font-size:28px}.sec.other b{font-size:16px}.sec.other span{color:var(--muted)}
+.subs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.sub{border:1px solid var(--line);border-radius:16px;padding:12px 6px 10px;background:var(--surface);color:var(--text);font:inherit;cursor:pointer;text-align:center;min-width:0}
+.sub .ci{width:56px;height:56px;margin:0 auto 8px;border-radius:15px;display:grid;place-items:center;font-size:28px;background:linear-gradient(135deg,rgba(94,224,219,.18),rgba(236,91,156,.22));overflow:hidden}.sub .ci img{width:100%;height:100%;object-fit:cover}
+.sub b{display:block;font-size:12.5px;line-height:1.35;overflow-wrap:anywhere}.sub small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+@media(min-width:520px){.sec{min-height:210px}.subs{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .pc{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;position:relative}
 .pc .im{aspect-ratio:1/1;background:var(--surface2);display:grid;place-items:center;font-size:34px;position:relative}
 .pc .im img{width:100%;height:100%;object-fit:cover;display:block}
@@ -92,7 +102,7 @@ textarea{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line
   var KEY = String(BOOT.tb || new URLSearchParams(location.search).get('tb') || '').toLowerCase();
   var app = document.getElementById('app'), bar = document.getElementById('bar'), barBtn = document.getElementById('barBtn');
   var MENU = !KEY && !!BOOT.menu; // QR المحل: زبون عابر يتفرج على المنيو من غير تسجيل
-  var D = null, VIEW = 'home', CAT = '', CART = [], Q = null, LASTST = {}, NOTES = '';
+  var D = null, VIEW = 'home', CAT = '', SEC = '', CART = [], Q = null, LASTST = {}, NOTES = '';
   function tLogo() { var sh = (D && D.shop) || {}; if (!window.MC_SHOP) return 'logo-wide.png'; return sh.logo_url || window.mcTextLogo(sh.name || ''); }
   var ST = { pending: 'تم استلام طلبك', approved: 'تم تأكيد الطلب', preparing: 'جاري تجهيز طلبك', ready: 'طلبك جاهز', served: 'تم تقديم طلبك', completed: 'مكتمل', cancelled: 'ملغي' };
   var MSG = { approved: '✅ طلبك #N اتأكد', preparing: '👩‍🍳 جاري تجهيز طلبك #N', ready: '🍰 طلبك #N جاهز', served: '🍽️ تم تقديم طلبك #N، بالهنا والشفا', cancelled: '🚫 طلبك #N اتلغى' };
@@ -179,22 +189,67 @@ textarea{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--line
     document.getElementById('helpBtn').onclick = helpSheet;
   }
 
+  /* القسمين الرئيسيين Drink / Dessert (mc_shop_categories.section) فوق التصنيفات الموجودة.
+   * لو مفيش ولا تصنيف متحدد له قسم، المنيو بيفضل بنفس الشكل القديم. */
+  var SECS = {
+    drink: { ic: '🥤', name: 'Drink', ar: 'المشروبات الساخنة والباردة', en: 'Hot & cold drinks' },
+    dessert: { ic: '🍰', name: 'Dessert', ar: 'الحلويات والمخبوزات', en: 'Sweets & bakery' },
+    other: { ic: '🛍️', name: '', ar: 'أصناف أخرى', en: 'More items' }
+  };
+  function isEn() { return /^en/i.test(document.documentElement.lang || ''); }
+  function secName(k) { var x = SECS[k] || SECS.other; return x.name || (isEn() ? x.en : x.ar); }
+  function secSub(k) { var x = SECS[k] || SECS.other; return x.name ? (isEn() ? x.en : x.ar) : ''; }
+  function secOf(c) { return c && (c.section === 'drink' || c.section === 'dessert') ? c.section : 'other'; }
+  function catOf(id) { return (D.catalog.categories || []).filter(function (c) { return c.id === id; })[0]; }
+  function nItems(n) { return isEn() ? n + (n === 1 ? ' item' : ' items') : n + ' منتج'; }
+  function pcard(p) {
+    var off = pct(p), t = thumb(p);
+    return '<div class="pc" data-p="' + esc(p.id) + '"><div class="im">' + (t ? '<img src="' + esc(t) + '" alt="" loading="lazy">' : '🍰') +
+      (off ? '<span class="off">-' + off + '%</span>' : '') + (p.available ? '' : '<span class="na">غير متوفر حالياً</span>') + '</div>' +
+      '<div class="bd"><div class="nm">' + esc(p.name) + '</div>' + (p.description ? '<div class="ds">' + esc(p.description) + '</div>' : '') +
+      '<div class="pr">' + (askP(p) ? '<span class="ask">💬 Ask Price</span>' : money(p.price) + (off ? '<s>' + money(p.old_price) + '</s>' : '')) + '</div></div></div>';
+  }
   function renderMenu() {
-    var cats = D.catalog.categories || [], ps = (D.catalog.products || []).filter(function (p) { return !CAT || p.category_id === CAT; });
-    app.innerHTML = head() +
-      '<button class="btn ghost" type="button" id="back" style="margin-bottom:10px">→ الرجوع</button>' +
-      '<div class="cats"><button class="cat' + (CAT ? '' : ' on') + '" data-c="">الكل</button>' + cats.map(function (c) {
+    var all = D.catalog.categories || [], prods = D.catalog.products || [];
+    if (CAT && !catOf(CAT)) CAT = '';
+    var G = all.some(function (c) { return c.section === 'drink' || c.section === 'dessert'; });
+    if (!G || CAT) SEC = '';
+    var secCats = function (k) { return all.filter(function (c) { return secOf(c) === k; }); };
+    var loose = prods.filter(function (p) { return !p.category_id || !catOf(p.category_id); });
+    var counts = {}; prods.forEach(function (p) { counts[p.category_id] = (counts[p.category_id] || 0) + 1; });
+    var cats = G && CAT ? secCats(secOf(catOf(CAT))) : all;
+    var body = '';
+    if (G && !CAT && !SEC) {
+      var cntS = { drink: 0, dessert: 0, other: 0 }; prods.forEach(function (p) { cntS[secOf(catOf(p.category_id))]++; });
+      body = '<div class="secs">' + ['drink', 'dessert'].concat(secCats('other').length || loose.length ? ['other'] : []).map(function (k) {
+        return '<button type="button" class="sec ' + k + '" data-s="' + k + '"><div class="si">' + SECS[k].ic + '</div><div><b dir="auto">' + esc(secName(k)) + '</b>' +
+          (secSub(k) ? '<span style="display:block">' + esc(secSub(k)) + '</span>' : '') + '<small style="display:block">' + nItems(cntS[k]) + '</small></div></button>';
+      }).join('') + '</div>';
+    } else if (G && !CAT) {
+      body = '<h3 style="margin:0 0 10px" dir="auto">' + SECS[SEC].ic + ' ' + esc(secName(SEC)) + '</h3><div class="subs">' + secCats(SEC).map(function (c) {
+        return '<button type="button" class="sub" data-c="' + esc(c.id) + '"><div class="ci">' + (c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy">' : esc(c.icon || '🛍️')) + '</div><b dir="auto">' + esc(c.name) + '</b><small>' + nItems(counts[c.id] || 0) + '</small></button>';
+      }).join('') + '</div>' + (SEC === 'other' && loose.length ? '<div style="height:12px"></div><div class="grid">' + loose.map(pcard).join('') + '</div>' : '');
+    } else {
+      var ps = prods.filter(function (p) { return !CAT || p.category_id === CAT; });
+      body = '<div class="cats"><button class="cat' + (CAT ? '' : ' on') + '" data-c="">' + (G ? SECS[secOf(catOf(CAT))].ic + ' ' : '') + 'الكل</button>' + cats.map(function (c) {
         return '<button class="cat' + (CAT === c.id ? ' on' : '') + '" data-c="' + esc(c.id) + '">' + esc((c.icon ? c.icon + ' ' : '') + c.name) + '</button>';
       }).join('') + '</div>' +
-      (ps.length ? '<div class="grid">' + ps.map(function (p) {
-        var off = pct(p), t = thumb(p);
-        return '<div class="pc" data-p="' + esc(p.id) + '"><div class="im">' + (t ? '<img src="' + esc(t) + '" alt="" loading="lazy">' : '🍰') +
-          (off ? '<span class="off">-' + off + '%</span>' : '') + (p.available ? '' : '<span class="na">غير متوفر حالياً</span>') + '</div>' +
-          '<div class="bd"><div class="nm">' + esc(p.name) + '</div>' + (p.description ? '<div class="ds">' + esc(p.description) + '</div>' : '') +
-          '<div class="pr">' + (askP(p) ? '<span class="ask">💬 Ask Price</span>' : money(p.price) + (off ? '<s>' + money(p.old_price) + '</s>' : '')) + '</div></div></div>';
-      }).join('') + '</div>' : '<div class="card center muted">مفيش منتجات في القسم ده دلوقتي</div>');
-    document.getElementById('back').onclick = function () { go('home'); };
-    Array.prototype.forEach.call(app.querySelectorAll('[data-c]'), function (b) { b.onclick = function () { CAT = b.dataset.c; renderMenu(); }; });
+      (ps.length ? '<div class="grid">' + ps.map(pcard).join('') + '</div>' : '<div class="card center muted">مفيش منتجات في القسم ده دلوقتي</div>');
+    }
+    app.innerHTML = head() + '<button class="btn ghost" type="button" id="back" style="margin-bottom:10px">→ الرجوع</button>' + body;
+    // الرجوع: التصنيف → تصنيفات القسم → القسمين → الصفحة الرئيسية
+    document.getElementById('back').onclick = function () {
+      if (G && CAT) { SEC = secOf(catOf(CAT)); CAT = ''; renderMenu(); window.scrollTo(0, 0); }
+      else if (G && SEC) { SEC = ''; renderMenu(); window.scrollTo(0, 0); }
+      else go('home');
+    };
+    Array.prototype.forEach.call(app.querySelectorAll('[data-s]'), function (b) { b.onclick = function () { SEC = b.dataset.s; renderMenu(); window.scrollTo(0, 0); }; });
+    Array.prototype.forEach.call(app.querySelectorAll('[data-c]'), function (b) {
+      b.onclick = function () {
+        if (G && !b.dataset.c) { SEC = secOf(catOf(CAT)); CAT = ''; } else CAT = b.dataset.c; // «الكل» جوه قسم = تصنيفات القسم ده
+        renderMenu(); if (G) window.scrollTo(0, 0);
+      };
+    });
     Array.prototype.forEach.call(app.querySelectorAll('[data-p]'), function (b) { b.onclick = function () { productSheet(prod(b.dataset.p)); }; });
   }
 

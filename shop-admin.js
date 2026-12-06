@@ -36,6 +36,12 @@
     '.sp-catrow .ic{width:44px;height:44px;border-radius:12px;background:#EEF2FA;display:grid;place-items:center;font-size:22px;overflow:hidden;flex:0 0 auto}',
     '.sp-catrow .ic img{width:100%;height:100%;object-fit:cover}',
     '.sp-catrow .nm{flex:1;min-width:0}.sp-catrow .nm b{display:block}',
+    '.sp-secs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}',
+    '.sp-secs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font:inherit;font-weight:700;font-size:13.5px;cursor:pointer}',
+    '.sp-secs button.on{background:#1BA8A2;border-color:#1BA8A2;color:#fff}',
+    '.sp-secs button.warn{border-color:#F59E0B;color:#B45309}.sp-secs button.warn.on{background:#F59E0B;color:#fff}',
+    '.sp-catrow .sec{flex:0 0 auto;width:auto;min-width:118px;padding:6px 8px;font-size:13px;border-radius:10px}',
+    '@media(max-width:560px){.sp-catrow{flex-wrap:wrap}.sp-catrow .nm{flex:1 1 140px}.sp-catrow .sec{flex:1 1 100%;order:9}}',
     '.sp-mv{display:flex;flex-direction:column;gap:2px}.sp-mv button{border:1px solid var(--line);background:#fff;border-radius:8px;width:32px;height:24px;cursor:pointer;font-size:12px}',
     '.sp-mv button:disabled{opacity:.3;cursor:default}',
     'img.ld:not(.ok){background:linear-gradient(90deg,#EEF1F6,#F8FAFC,#EEF1F6);background-size:200% 100%;animation:spsk 1.2s infinite}',
@@ -409,31 +415,59 @@
   }
 
   /* ---------------- الأقسام ---------------- */
+  // القسمين الرئيسيين للمنيو (Drink / Dessert). التصنيف اللي ملوش قسم بيفضل ظاهر للعميل تحت «أصناف أخرى»
+  var SECS = [['drink', '🥤 Drink'], ['dessert', '🍰 Dessert']], CSF = '';
+  function secLabel(k) { var x = SECS.filter(function (s) { return s[0] === k; })[0]; return x ? x[1] : '❔ بدون قسم رئيسي'; }
+  function secSel(id, cur, attrs) {
+    return '<select id="' + id + '"' + (attrs || '') + '><option value="">❔ بدون قسم رئيسي</option>' + SECS.map(function (s) { return '<option value="' + s[0] + '"' + (cur === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select>';
+  }
   function drawCats(el) {
     var counts = {}; SD.products.forEach(function (p) { counts[p.category_id] = (counts[p.category_id] || 0) + 1; });
     var C = SD.categories;
-    el.innerHTML = '<div class="toolbar" style="margin-bottom:10px"><span class="muted small" style="flex:1">رتّب الأقسام بالأسهم ↑↓ — نفس الترتيب بيظهر للعملاء</span><button class="btn sm" id="scNew" type="button">+ قسم جديد</button></div>' +
-      (C.length ? '<div class="sp-list">' + C.map(function (c, i) {
-        return '<div class="sp-catrow' + (c.hidden ? ' off' : '') + '"><div class="sp-mv"><button type="button" data-up="' + i + '"' + (i ? '' : ' disabled') + '>▲</button><button type="button" data-dn="' + i + '"' + (i < C.length - 1 ? '' : ' disabled') + '>▼</button></div>' +
+    var secOf = function (c) { return c.section === 'drink' || c.section === 'dessert' ? c.section : ''; };
+    var n = { '': 0, drink: 0, dessert: 0, none: 0 }; C.forEach(function (c) { n[secOf(c) || 'none']++; }); n[''] = C.length;
+    // الفلتر: الكل / Drink / Dessert / بدون قسم — الترتيب بالأسهم بيبدّل جوه القايمة الظاهرة بس، والترتيب العام بيفضل محفوظ
+    var V = C.filter(function (c) { return !CSF || (CSF === 'none' ? !secOf(c) : secOf(c) === CSF); });
+    el.innerHTML = '<div class="sp-secs" id="scSecs">' + [['', 'الكل'], ['drink', '🥤 Drink'], ['dessert', '🍰 Dessert']].concat(n.none ? [['none', '❔ بدون قسم رئيسي']] : []).map(function (f) {
+      return '<button type="button" data-sf="' + f[0] + '" class="' + (CSF === f[0] ? 'on' : '') + (f[0] === 'none' ? ' warn' : '') + '">' + f[1] + ' (' + n[f[0]] + ')</button>';
+    }).join('') + '</div>' +
+      '<div class="toolbar" style="margin-bottom:10px"><span class="muted small" style="flex:1">العميل بيشوف Drink و Dessert الأول، وبعدين التصنيفات اللي تحت كل قسم بنفس الترتيب ده (رتّب بالأسهم ↑↓)</span><button class="btn sm" id="scNew" type="button">+ تصنيف جديد</button></div>' +
+      (V.length ? '<div class="sp-list">' + V.map(function (c, i) {
+        return '<div class="sp-catrow' + (c.hidden ? ' off' : '') + '"><div class="sp-mv"><button type="button" data-up="' + i + '"' + (i ? '' : ' disabled') + '>▲</button><button type="button" data-dn="' + i + '"' + (i < V.length - 1 ? '' : ' disabled') + '>▼</button></div>' +
           '<div class="ic">' + (c.image ? '<img src="' + esc(c.image) + '" alt="">' : esc(c.icon || '🛍️')) + '</div>' +
-          '<div class="nm"><b>' + esc(c.name) + '</b><span class="muted small">' + (counts[c.id] || 0) + ' منتج' + (c.hidden ? ' · <span class="badge gray">مخفي</span>' : '') + '</span></div>' +
+          '<div class="nm"><b dir="auto">' + esc(c.name) + '</b><span class="muted small">' + (counts[c.id] || 0) + ' منتج' + (c.hidden ? ' · <span class="badge gray">مخفي</span>' : '') + '</span></div>' +
+          secSel('scS' + i, secOf(c), ' class="sec" data-cs="' + i + '" aria-label="القسم الرئيسي"') +
           '<label class="sp-tg"><input type="checkbox" data-ch="' + i + '"' + (c.hidden ? '' : ' checked') + '>ظاهر</label>' +
           '<button class="btn ghost sm" type="button" data-ce="' + i + '">تعديل</button></div>';
-      }).join('') + '</div>' : '<div class="empty">مفيش أقسام. اضغط «+ قسم جديد».</div>');
+      }).join('') + '</div>' : '<div class="empty">' + (C.length ? 'مفيش تصنيفات هنا.' : 'مفيش أقسام. اضغط «+ تصنيف جديد».') + '</div>');
+    $all('[data-sf]', el).forEach(function (b) { b.onclick = function () { CSF = b.dataset.sf; drawCats(el); }; });
     $('#scNew').onclick = function () { catForm(null); };
     function order(ids) {
       sh('orderCategories', { ids: ids }).then(function () { return reload(); }).catch(function (e) { toast(e.message, true); });
     }
-    $all('[data-up]', el).forEach(function (b) { b.onclick = function () { var ids = C.map(function (c) { return c.id; }), i = +b.dataset.up; ids.splice(i - 1, 0, ids.splice(i, 1)[0]); C.splice(i - 1, 0, C.splice(i, 1)[0]); drawCats(el); order(ids); }; });
-    $all('[data-dn]', el).forEach(function (b) { b.onclick = function () { var ids = C.map(function (c) { return c.id; }), i = +b.dataset.dn; ids.splice(i + 1, 0, ids.splice(i, 1)[0]); C.splice(i + 1, 0, C.splice(i, 1)[0]); drawCats(el); order(ids); }; });
+    // تبديل مكان تصنيفين ظاهرين في الترتيب العام
+    function swap(a, b) {
+      var ia = C.indexOf(V[a]), ib = C.indexOf(V[b]), t = C[ia]; C[ia] = C[ib]; C[ib] = t;
+      drawCats(el); order(C.map(function (c) { return c.id; }));
+    }
+    $all('[data-up]', el).forEach(function (b) { b.onclick = function () { var i = +b.dataset.up; swap(i, i - 1); }; });
+    $all('[data-dn]', el).forEach(function (b) { b.onclick = function () { var i = +b.dataset.dn; swap(i, i + 1); }; });
     $all('[data-ch]', el).forEach(function (cb) {
       cb.onchange = function () {
-        var c = C[+cb.dataset.ch]; cb.disabled = true;
+        var c = V[+cb.dataset.ch]; cb.disabled = true;
         sh('saveCategory', { id: c.id, name: c.name, icon: c.icon, image: c.image, hidden: !cb.checked }).then(function () { toast('تم ✓'); return reload(); })
           .catch(function (e) { toast(e.message, true); cb.checked = !cb.checked; cb.disabled = false; });
       };
     });
-    $all('[data-ce]', el).forEach(function (b) { b.onclick = function () { catForm(C[+b.dataset.ce]); }; });
+    // نقل التصنيف بين Drink و Dessert (الاسم والصورة والترتيب والمنتجات زي ما هي)
+    $all('[data-cs]', el).forEach(function (sel) {
+      sel.onchange = function () {
+        var c = V[+sel.dataset.cs], old = secOf(c); sel.disabled = true;
+        sh('saveCategory', { id: c.id, name: c.name, icon: c.icon, image: c.image, hidden: !!c.hidden, section: sel.value }).then(function () { toast('تم نقل «' + c.name + '» إلى ' + secLabel(sel.value) + ' ✓'); return reload(); })
+          .catch(function (e) { toast(e.message, true); sel.value = old; sel.disabled = false; });
+      };
+    });
+    $all('[data-ce]', el).forEach(function (b) { b.onclick = function () { catForm(V[+b.dataset.ce]); }; });
   }
   // اختيار نعم / لا (وللمنتج: «حسب القسم» كمان)
   function ynSel(id, on) { return '<select id="' + id + '"><option value="yes"' + (on ? ' selected' : '') + '>نعم</option><option value="no"' + (on ? '' : ' selected') + '>لا</option></select>'; }
@@ -443,10 +477,11 @@
       '<option value="yes"' + (mode === 'yes' ? ' selected' : '') + '>نعم</option><option value="no"' + (mode === 'no' ? ' selected' : '') + '>لا</option></select>';
   }
   function catForm(c) {
-    var isNew = !c; c = c || { name: '', icon: '', image: '', hidden: false };
+    var isNew = !c; c = c || { name: '', icon: '', image: '', hidden: false, section: CSF === 'drink' || CSF === 'dessert' ? CSF : '' };
     var IMG = c.image || '';
     var body = modal(isNew ? 'قسم جديد' : 'تعديل القسم',
-      '<label>اسم القسم *</label><input id="cfName" value="' + esc(c.name) + '" maxlength="60">' +
+      '<label>القسم الرئيسي <span class="muted small">(العميل بيلاقي التصنيف ده جوه Drink أو Dessert)</span></label>' + secSel('cfSec', c.section || '') +
+      '<label>اسم القسم *</label><input id="cfName" value="' + esc(c.name) + '" maxlength="60" dir="auto">' +
       '<label>أيقونة (إيموجي)</label><input id="cfIcon" value="' + esc(c.icon) + '" placeholder="مثلاً 🎂" maxlength="16" style="font-size:22px">' +
       '<label>أو صورة للقسم <span class="muted small">(لو حطيت صورة بتظهر بدل الأيقونة)</span></label><div class="sp-imgs" id="cfImg"></div>' +
       '<label class="check"><input type="checkbox" id="cfVis"' + (c.hidden ? '' : ' checked') + '><span>ظاهر للعملاء</span></label>' +
@@ -469,7 +504,7 @@
     drawImg();
     $('#cfSave').onclick = function () {
       var btn = this; busy(btn, true); $('#cfErr').innerHTML = '';
-      sh('saveCategory', { id: c.id || '', name: $('#cfName').value, icon: $('#cfIcon').value, image: IMG, hidden: !$('#cfVis').checked,
+      sh('saveCategory', { id: c.id || '', name: $('#cfName').value, icon: $('#cfIcon').value, image: IMG, hidden: !$('#cfVis').checked, section: $('#cfSec').value,
         points_enabled: $('#cfPts').value === 'yes', general_offers: $('#cfGen').value === 'yes', special_offers: $('#cfSpec').value === 'yes' })
         .then(function () { closeModal(); toast('تم حفظ القسم ✓'); return reload(); })
         .catch(function (e) { $('#cfErr').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }).then(function () { busy(btn, false); });

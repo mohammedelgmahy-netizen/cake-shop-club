@@ -1,6 +1,6 @@
 /* Cake Shop Dessert Cafe — «تصفح منتجاتنا» (صفحة العميل)
  * البيانات حقيقية من الخادم (fn: 'shop' → catalog). أي تعديل من الإدارة يظهر أول ما العميل يفتح القسم أو يرجع للصفحة.
- * التنقل: #shop  |  #shop/c/<قسم>  |  #shop/p/<منتج>  |  #shop/cart  |  #shop/checkout(/now)  |  #shop/orders(/<طلب>)  (زرار الرجوع في الموبايل شغال)
+ * التنقل: #shop (Drink / Dessert)  |  #shop/s/<drink|dessert|other>  |  #shop/c/<قسم>  |  #shop/p/<منتج>  |  #shop/cart  |  #shop/checkout(/now)  |  #shop/orders(/<طلب>)  (زرار الرجوع في الموبايل شغال)
  * الأسعار والخصومات بتتحسب في السيرفر (quote/checkout)، والسلة محفوظة على موبايل العميل. */
 (function () {
   'use strict';
@@ -23,6 +23,27 @@
     '.sh-cat .ci img{width:100%;height:100%;object-fit:cover}',
     '.sh-cat span{display:block;font-size:12px;font-weight:700;line-height:1.3;min-height:31px}',
     '.sh-cat.on{border-color:var(--brand);background:linear-gradient(180deg,rgba(94,224,219,.16),rgba(236,91,156,.12));box-shadow:0 0 0 2px rgba(94,224,219,.25)}',
+    /* القسمين الرئيسيين Drink / Dessert والتصنيفات الفرعية */
+    '.sh-secs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:14px}',
+    '.sh-sec{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:178px;border-radius:22px;border:1px solid rgba(94,224,219,.35);padding:18px 10px;cursor:pointer;color:#fff;font:inherit;text-align:center;overflow:hidden;transition:transform .15s;',
+    'background:radial-gradient(120% 140% at 0% 0%,rgba(94,224,219,.38),transparent 60%),linear-gradient(135deg,#12434A,#2A1440);box-shadow:0 18px 40px -22px rgba(94,224,219,.6)}',
+    '.sh-sec.dessert{border-color:rgba(236,91,156,.45);background:radial-gradient(120% 140% at 100% 0%,rgba(236,91,156,.5),transparent 60%),linear-gradient(135deg,#4A1238,#2A1440);box-shadow:0 18px 40px -22px rgba(236,91,156,.6)}',
+    '.sh-sec:active{transform:scale(.98)}',
+    '.sh-sec .si{font-size:56px;line-height:1.1;margin-bottom:4px}',
+    '.sh-sec b{font-size:23px;font-weight:800;font-family:Inter,Cairo,sans-serif;letter-spacing:.3px}',
+    '.sh-sec span{font-size:13px;color:#FBCFE3}',
+    '.sh-sec small{font-size:12px;color:var(--brand);font-weight:700;margin-top:2px}',
+    '.sh-sec.other{grid-column:1/-1;min-height:0;flex-direction:row;gap:12px;padding:14px;background:var(--surface);border-color:var(--line);box-shadow:none;color:var(--text)}',
+    '.sh-sec.other .si{font-size:30px;margin:0}.sh-sec.other b{font-size:16px}.sh-sec.other span{color:var(--muted)}',
+    '@media(min-width:520px){.sh-sec{min-height:220px}.sh-sec .si{font-size:66px}}',
+    '.sh-subs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px}',
+    '@media(min-width:520px){.sh-subs{grid-template-columns:repeat(4,minmax(0,1fr))}}',
+    '.sh-sub{border:1px solid var(--line);border-radius:16px;padding:12px 6px 10px;background:var(--surface);color:var(--text);font:inherit;cursor:pointer;text-align:center;transition:transform .15s;min-width:0}',
+    '.sh-sub:active{transform:scale(.97)}',
+    '.sh-sub .ci{width:58px;height:58px;margin:0 auto 8px;border-radius:15px;display:grid;place-items:center;font-size:30px;background:linear-gradient(135deg,rgba(94,224,219,.18),rgba(236,91,156,.22));overflow:hidden}',
+    '.sh-sub .ci img{width:100%;height:100%;object-fit:cover}',
+    '.sh-sub b{display:block;font-size:12.5px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}',
+    '.sh-sub small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}',
     '.sh-tools{display:flex;align-items:center;gap:10px;padding:10px 14px}',
     '.sh-tools .cnt{flex:1;color:var(--muted);font-size:13px;font-weight:600}',
     '.sh-tools select{width:auto;padding:8px 12px;border-radius:11px;font-size:13.5px;background:var(--surface)}',
@@ -219,7 +240,7 @@
 
   var CACHE_KEY = 'mc_shop_cache';
   var DATA = null, LOADING = null, ERR = '';
-  var ST = { cat: '', q: '', sort: 'new' };
+  var ST = { cat: '', sec: '', q: '', sort: 'new' };
   var app = document.getElementById('app');
   if (!app || !window.__mcPost) return;
 
@@ -294,6 +315,23 @@
     }).catch(function (e) { if (e && e.srv) throw e; throw new Error('تعذر الاتصال بالخادم، تأكد من الإنترنت'); });
   }
   function catIcon(c) { return c.image ? '<img src="' + esc(c.image) + '" alt="" loading="lazy">' : esc(c.icon || '🛍️'); }
+  /* ---------- القسمين الرئيسيين: Drink / Dessert ----------
+   * تجميع فوق التصنيفات الموجودة (mc_shop_categories.section). التصنيف اللي لسه ملوش قسم بيظهر تحت «أصناف أخرى».
+   * لو مفيش ولا تصنيف متحدد له قسم، المنيو بيفضل بنفس الشكل القديم بالظبط. */
+  var SECS = {
+    drink: { ic: '🥤', name: 'Drink', ar: 'المشروبات الساخنة والباردة', en: 'Hot & cold drinks' },
+    dessert: { ic: '🍰', name: 'Dessert', ar: 'الحلويات والمخبوزات', en: 'Sweets & bakery' },
+    other: { ic: '🛍️', name: '', ar: 'أصناف أخرى', en: 'More items' }
+  };
+  function isEn() { return /^en/i.test(document.documentElement.lang || ''); }
+  function secName(k) { var x = SECS[k] || SECS.other; return x.name || (isEn() ? x.en : x.ar); }
+  function secSub(k) { var x = SECS[k] || SECS.other; return x.name ? (isEn() ? x.en : x.ar) : ''; }
+  function secOf(c) { return c && (c.section === 'drink' || c.section === 'dessert') ? c.section : 'other'; }
+  function secOfP(p) { return secOf(catById(p.category_id)); }
+  function grouped() { return !!(DATA && DATA.categories.some(function (c) { return c.section === 'drink' || c.section === 'dessert'; })); }
+  function secCats(k) { return DATA.categories.filter(function (c) { return secOf(c) === k; }); }
+  function looseProds() { return DATA.products.filter(function (p) { return !p.category_id || !catById(p.category_id); }); }
+  function nItems(n) { return isEn() ? n + (n === 1 ? ' item' : ' items') : n + ' منتج'; }
 
   /* ---------- البيانات ---------- */
   try { var cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (cached && cached.products) DATA = fixData(cached); } catch (e) { }
@@ -410,7 +448,7 @@
   function back() {
     if (PUSHES > 0) return history.back();
     // فتح مباشر على رابط داخل المتجر: نرجع للمستوى اللي فوقه من غير ما نخرج من الموقع
-    var up = location.hash === '#shop/checkout' ? '#shop/cart' : /^#shop\/(cart|checkout)/.test(location.hash) ? '#shop' : /^#shop\/orders\/./.test(location.hash) ? '#shop/orders' : /^#shop\/orders/.test(location.hash) ? '' : /^#shop\/p\//.test(location.hash) ? (catById((prodById(location.hash.slice(8)) || {}).category_id) ? '#shop/c/' + prodById(location.hash.slice(8)).category_id : '#shop') : /^#shop\/c\//.test(location.hash) ? '#shop' : '';
+    var up = location.hash === '#shop/checkout' ? '#shop/cart' : /^#shop\/(cart|checkout)/.test(location.hash) ? '#shop' : /^#shop\/orders\/./.test(location.hash) ? '#shop/orders' : /^#shop\/orders/.test(location.hash) ? '' : /^#shop\/p\//.test(location.hash) ? (catById((prodById(location.hash.slice(8)) || {}).category_id) ? '#shop/c/' + prodById(location.hash.slice(8)).category_id : '#shop') : /^#shop\/c\//.test(location.hash) ? (DATA && grouped() ? '#shop/s/' + secOf(catById(location.hash.slice(8))) : '#shop') : /^#shop\/s\//.test(location.hash) ? '#shop' : '';
     history.replaceState(up ? { shopIn: true } : null, '', location.pathname + location.search + up); route();
   }
   window.addEventListener('popstate', function () { if (PUSHES > 0) PUSHES--; route(); });
@@ -428,7 +466,7 @@
     if (lastHash !== h) Array.prototype.forEach.call(document.querySelectorAll('.osh,.zv'), function (x) { x.remove(); }); // التنقل يقفل شاشة الطلب/الصورة المفتوحة
     if (lastHash && lastHash !== h) savedScroll[lastHash] = window.scrollY;
     app.classList.add('hidden'); view.classList.remove('hidden');
-    var m = h.match(/^#shop\/p\/([\w-]+)/), c = h.match(/^#shop\/c\/([\w-]+)/);
+    var m = h.match(/^#shop\/p\/([\w-]+)/), c = h.match(/^#shop\/c\/([\w-]+)/), sc = h.match(/^#shop\/s\/(drink|dessert|other)/);
     var entering = !lastHash, first = lastHash !== h; lastHash = h;
     var om = h.match(/^#shop\/orders(?:\/([\w-]+))?/);
     if (om) { if (om[1]) renderOrder(om[1]); else renderOrders(); if (first) window.scrollTo(0, 0); return; }
@@ -438,7 +476,7 @@
     if (!DATA && !ERR) { renderSkeleton(); if (!LOADING) load(); return; }
     if (!DATA && ERR) return renderError();
     if (m) renderProduct(m[1]);
-    else { ST.cat = c ? c[1] : ''; renderList(); }
+    else { ST.cat = c ? c[1] : ''; ST.sec = !ST.cat && sc ? sc[1] : ''; renderList(); }
     if (first) window.scrollTo(0, savedScroll[h] || 0);
   }
 
@@ -497,6 +535,10 @@
   function filtered() {
     var q = norm(ST.q), list = DATA.products.filter(function (p) {
       if (ST.cat && p.category_id !== ST.cat) return false;
+      if (!ST.cat && ST.sec && grouped()) {
+        if (secOfP(p) !== ST.sec) return false;
+        if (ST.sec === 'other' && !q && p.category_id && catById(p.category_id)) return false; // «أصناف أخرى» من غير بحث: المنتجات اللي ملهاش تصنيف بس
+      }
       return !q || norm(p.name).indexOf(q) >= 0;
     });
     // منتجات «اسأل عن السعر» ملهاش سعر ظاهر، فبتيجي في الآخر في الترتيب بالسعر
@@ -510,22 +552,49 @@
 
   function renderList() {
     if (ST.cat && !catById(ST.cat)) ST.cat = '';
-    var cats = DATA.categories, c = catById(ST.cat);
+    var G = grouped();
+    if (!G || ST.cat) ST.sec = '';
+    if (G && ST.sec && ST.sec !== 'other' && !secCats(ST.sec).length) ST.sec = '';
+    var c = catById(ST.cat), cats = G && c ? secCats(secOf(c)) : DATA.categories;
     var counts = {}; DATA.products.forEach(function (p) { counts[p.category_id] = (counts[p.category_id] || 0) + 1; });
     var focused = document.activeElement && document.activeElement.id === 'shQ';
     loadBday();
-    view.innerHTML = topBar(c ? esc(c.name) : 'تصفح منتجاتنا', true) +
-      bdayBanner() + '<div class="sh-cats" id="shCats"><button type="button" class="sh-cat' + (ST.cat ? '' : ' on') + '" data-cat=""><div class="ci">🏬</div><span>الكل</span></button>' +
-      cats.map(function (k) { return '<button type="button" class="sh-cat' + (k.id === ST.cat ? ' on' : '') + '" data-cat="' + esc(k.id) + '"><div class="ci">' + catIcon(k) + '</div><span>' + esc(k.name) + '</span></button>'; }).join('') + '</div>' +
-      '<div class="sh-tools"><div class="cnt" id="shCnt"></div><select id="shSort" aria-label="الترتيب">' +
+    var browse = G && !ST.cat; // صفحة القسمين أو صفحة تصنيفات قسم: كروت بدل شريط التصنيفات
+    var secsHtml = '';
+    if (browse && !ST.sec) {
+      var cntS = { drink: 0, dessert: 0, other: 0 }; DATA.products.forEach(function (p) { cntS[secOfP(p)]++; });
+      secsHtml = '<div class="sh-secs" id="shSecs">' + ['drink', 'dessert'].concat(secCats('other').length || looseProds().length ? ['other'] : []).map(function (k) {
+        return '<button type="button" class="sh-sec ' + k + '" data-sec="' + k + '"><div class="si">' + SECS[k].ic + '</div><div><b dir="auto">' + esc(secName(k)) + '</b>' +
+          (secSub(k) ? '<span style="display:block">' + esc(secSub(k)) + '</span>' : '') + '<small style="display:block">' + nItems(cntS[k]) + '</small></div></button>';
+      }).join('') + '</div>';
+    } else if (browse) {
+      secsHtml = '<div class="sh-subs" id="shSecs">' + secCats(ST.sec).map(function (k) {
+        return '<button type="button" class="sh-sub" data-cat="' + esc(k.id) + '"><div class="ci">' + catIcon(k) + '</div><b dir="auto">' + esc(k.name) + '</b><small>' + nItems(counts[k.id] || 0) + '</small></button>';
+      }).join('') + '</div>';
+    }
+    var title = c ? esc(c.name) : browse && ST.sec ? esc(secName(ST.sec)) : 'تصفح منتجاتنا';
+    view.innerHTML = topBar(title, true) + bdayBanner() +
+      (browse ? secsHtml : '<div class="sh-cats" id="shCats"><button type="button" class="sh-cat' + (ST.cat ? '' : ' on') + '" data-cat=""><div class="ci">' + (G && c ? SECS[secOf(c)].ic : '🏬') + '</div><span>الكل</span></button>' +
+      cats.map(function (k) { return '<button type="button" class="sh-cat' + (k.id === ST.cat ? ' on' : '') + '" data-cat="' + esc(k.id) + '"><div class="ci">' + catIcon(k) + '</div><span>' + esc(k.name) + '</span></button>'; }).join('') + '</div>') +
+      '<div class="sh-tools" id="shTools"><div class="cnt" id="shCnt"></div><select id="shSort" aria-label="الترتيب">' +
       [['new', 'الأحدث'], ['asc', 'السعر: من الأقل للأعلى'], ['desc', 'السعر: من الأعلى للأقل']].map(function (o) { return '<option value="' + o[0] + '"' + (ST.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
       '</select></div><div class="sh-grid" id="shGrid"></div>';
     bindBack();
+    var secsEl = document.getElementById('shSecs');
+    if (secsEl) {
+      Array.prototype.forEach.call(secsEl.querySelectorAll('[data-sec]'), function (b) { b.onclick = function () { nav('#shop/s/' + b.dataset.sec); }; });
+      Array.prototype.forEach.call(secsEl.querySelectorAll('[data-cat]'), function (b) { b.onclick = function () { nav('#shop/c/' + b.dataset.cat); }; });
+    }
     var catsEl = document.getElementById('shCats');
-    Array.prototype.forEach.call(catsEl.querySelectorAll('[data-cat]'), function (b) {
-      b.onclick = function () { history.replaceState({ shopIn: true }, '', location.pathname + location.search + (b.dataset.cat ? '#shop/c/' + b.dataset.cat : '#shop')); lastHash = location.hash; ST.cat = b.dataset.cat; renderList(); };
-    });
-    var on = catsEl.querySelector('.on'); if (on && on.scrollIntoView && ST.cat) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+    if (catsEl) {
+      Array.prototype.forEach.call(catsEl.querySelectorAll('[data-cat]'), function (b) {
+        b.onclick = function () {
+          if (G && !b.dataset.cat) return back(); // «الكل» جوه قسم = نرجع لتصنيفات Drink / Dessert
+          history.replaceState({ shopIn: true }, '', location.pathname + location.search + (b.dataset.cat ? '#shop/c/' + b.dataset.cat : '#shop')); lastHash = location.hash; ST.cat = b.dataset.cat; renderList();
+        };
+      });
+      var on = catsEl.querySelector('.on'); if (on && on.scrollIntoView && ST.cat) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }
     var qEl = document.getElementById('shQ');
     qEl.oninput = function () { ST.q = qEl.value; document.getElementById('shClr').classList.toggle('hidden', !ST.q); fillGrid(); };
     document.getElementById('shClr').onclick = function () { ST.q = ''; qEl.value = ''; this.classList.add('hidden'); fillGrid(); qEl.focus(); };
@@ -536,6 +605,12 @@
   function fillGrid() {
     var list = filtered(), g = document.getElementById('shGrid');
     document.getElementById('shCnt').textContent = list.length + ' منتج';
+    // صفحة القسمين / تصنيفات القسم: الكروت بس، والمنتجات بتظهر أول ما العميل يبحث
+    var cards = document.getElementById('shSecs'), browse = !!cards && !ST.q && !(ST.sec === 'other' && list.length);
+    if (cards) cards.classList.toggle('hidden', !!ST.q);
+    document.getElementById('shTools').classList.toggle('hidden', browse);
+    if (browse) { g.innerHTML = ''; g.classList.add('hidden'); var nn = document.getElementById('shNone'); if (nn) nn.remove(); return; }
+    g.classList.remove('hidden');
     if (!list.length) {
       g.outerHTML = '<div class="sh-grid" id="shGrid"></div><div class="sh-empty" id="shNone"><div>' + (ST.q ? '🔍' : '📦') + '</div>' +
         (ST.q ? 'مفيش منتج بالاسم ده' : DATA.products.length ? 'مفيش منتجات في القسم ده دلوقتي' : 'المنتجات هتنزل هنا قريب') + '</div>';

@@ -27,7 +27,7 @@ if (__mcRedir) location.replace(location.pathname.slice(0, -1) + location.search
   var params = {}; new URLSearchParams(location.search).forEach(function(v,k){ params[k]=v; });
   var base = location.href.split('#')[0].split('?')[0];
   function fail(e){ var off = navigator.onLine === false || (e && e.name === 'TypeError'); document.getElementById('m').innerHTML = (off ? 'مفيش اتصال بالإنترنت. اتأكد من النت ثم ' : (e && e.name === 'AbortError') ? 'السيرفر اتأخر في الرد. ' : 'السيرفر مش متاح دلوقتي. ') + '<a href="" style="color:#5EE0DB">جرّب تاني</a>'; }
-  var V = {"Register":"fd38378154","Card":"f7dc1da9a2","Unsub":"64ad0cb250","Message":"0687b5796d","Admin":"a18b18aef3","Table":"9732a76edd"};
+  var V = {"Register":"fd38378154","Card":"da9891ad9b","Unsub":"64ad0cb250","Message":"0687b5796d","Admin":"80f3d2fcf9","Table":"785c4ab3d0"};
   var getPage = function(n){ return fetch(base.replace(/[^/]*$/, '') + 'pages/' + n + '.html?v=' + V[n]).then(function(r){ if (!r.ok) throw new Error('page'); return r.text(); }); };
   var guess = (params.tb || params.menu) ? 'Table' : params.p === 'admin' ? 'Admin' : params.p === 'unsub' ? 'Unsub' : params.t ? 'Card' : 'Register';
   var early = getPage(guess); early.catch(function(){});
